@@ -401,10 +401,21 @@ def get_or_create_ambassador(c, name, email, phone='', source='self'):
 
 
 def ambassador_stats(c, amb):
-    """Paid entries by other people through this link."""
+    """Paid entries for the challenge: the person's own tickets plus everything bought through their link."""
     r = c.execute("""SELECT COUNT(*), COALESCE(SUM(amount_cents),0) FROM entries
-                     WHERE ref_code=? AND status='paid' AND lower(email)!=lower(?)""", (amb['code'], amb['email'])).fetchone()
+                     WHERE status='paid' AND (ref_code=? OR lower(email)=lower(?))""", (amb['code'], amb['email'])).fetchone()
     return r[0], r[1]
+
+
+def update_reward(c, campaign, amb):
+    """Mark the challenge reward as earned once the person reaches the goal."""
+    if not amb or not (campaign.get('referral_reward') or '').strip():
+        return
+    sold, _ = ambassador_stats(c, amb)
+    if sold >= int(campaign['referral_threshold']):
+        cur = c.execute("UPDATE ambassadors SET reward_status='earned' WHERE id=? AND reward_status='none'", (amb['id'],))
+        if cur.rowcount:
+            log(c, 'system', 'referral_reward_earned', code=amb['code'], name=amb['name'], sold=sold)
 
 
 def org_display(campaign):
@@ -593,10 +604,10 @@ def share_link(c, campaign, name, email, phone=''):
 def share_block(campaign, link):
     """Share section for emails: (text, html)."""
     reward = (campaign.get('referral_reward') or '').strip()
-    contest = (f" Reach {int(campaign.get('referral_threshold') or 10)} entries through your link and you earn {reward}." if reward else '')
+    contest = (f" Reach {int(campaign.get('referral_threshold') or 10)} tickets (your own tickets count too) and you earn {reward}." if reward else '')
     wa = 'https://wa.me/?text=' + urllib.parse.quote(f"{campaign.get('share_text') or 'Spin the dreidel and win:'} {link}")
     lead = ('Share it with friends and family on WhatsApp or social media. Every entry made through your link is credited to you '
-            'in our sharing contest.' + contest)
+            'in our ambassador challenge.' + contest)
     text = f"Share your personal link\n{lead}\n{link}\nShare on WhatsApp: {wa}"
     h = f'''<div style="border-top:1px solid #6b5426;margin-top:24px;padding-top:20px">
 <p style="margin:0 0 6px;font-size:11px;letter-spacing:3px;color:#d4a64a;text-transform:uppercase">Share your personal link</p>
@@ -730,6 +741,63 @@ def send_share_email(c, campaign, email, name, phone, numbers):
     log(c, 'system', 'share_email_' + status, to=email, error=err)
     if status == 'sent':
         mark_share_sent(c, email)
+    return status
+
+
+def blast_id(subject, message):
+    return 'blast:' + hashlib.sha256(f'{subject}\n{message}'.encode()).hexdigest()[:16]
+
+
+def blast_recipients(c, bid):
+    """Everyone with an active entry who hasn't received this announcement: [(email, name, phone)]."""
+    sent = set(json.loads((c.execute('SELECT value FROM settings WHERE key=?', (bid,)).fetchone() or ['[]'])[0]))
+    people = {}
+    for r in c.execute("SELECT email, name, phone FROM entries WHERE status IN ('paid','free') AND email!='' ORDER BY id"):
+        k = r['email'].strip().lower()
+        if k not in sent and k not in people:
+            people[k] = (r['email'], r['name'], r['phone'] or '')
+    return list(people.values())
+
+
+def send_blast_email(c, campaign, subject, message, email, name, phone, bid=None):
+    """Announcement with the person's own share link and challenge progress. Records it in the outbox."""
+    link = share_link(c, campaign, name, email, phone)
+    first = (name or '').split()[0] if name else 'there'
+    intro = f"Hi {first},\n\n{message.strip()}"
+    progress_t = progress_h = ''
+    reward = (campaign.get('referral_reward') or '').strip()
+    if link and reward:
+        amb = get_or_create_ambassador(c, name, email, phone or '', 'entry')[0]
+        sold, _ = ambassador_stats(c, amb)
+        goal = int(campaign['referral_threshold'])
+        left = max(goal - sold, 0)
+        status = 'You did it! You reached the goal.' if not left else f"You're at {sold} of {goal}. Just {left} more to go!"
+        progress_t = f"Your progress: {status}"
+        progress_h = f'''<div style="border:1px dashed #d4a64a;border-radius:14px;padding:16px;text-align:center;margin:20px 0">
+<p style="margin:0;font-size:11px;letter-spacing:3px;color:#a79f8f;text-transform:uppercase">Your progress</p>
+<p style="margin:6px 0 0;font-size:34px;color:#f2d084;font-weight:bold">{min(sold, goal)} / {goal}</p>
+<p style="margin:4px 0 0;font-family:Arial,sans-serif;color:#f4ecdc">{html.escape(status)}</p></div>'''
+    share_t, share_h = share_block(campaign, link) if link else ('', '')
+    text = intro + (f'\n\n{progress_t}' if progress_t else '') + (f'\n\n{share_t}' if share_t else '') + f"\n\n{campaign['org_name']}"
+    body = '<br>'.join(html.escape(line) for line in intro.split('\n'))
+    html_body = f'''<div style="background:#07080c;padding:32px 12px;font-family:Georgia,serif;color:#f4ecdc">
+<div style="max-width:520px;margin:auto;border:1px solid #6b5426;border-radius:18px;padding:32px;background:#0f1118">
+<p style="letter-spacing:4px;text-transform:uppercase;font-size:11px;color:#d4a64a;margin:0">{html.escape(campaign['presents'])}</p>
+<h1 style="font-size:30px;color:#f2d084;margin:8px 0 18px">{html.escape(campaign['title'])}</h1>
+<p style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#e6dccb">{body}</p>
+{progress_h}
+{share_h}
+<p style="font-family:Arial,sans-serif;font-size:13px;color:#a79f8f;margin-top:22px">{html.escape(campaign['org_name'])}</p>
+</div></div>'''
+    status, err, sent_at = smtp_send(email, subject, text, html_body)
+    c.execute('INSERT INTO emails(entry_id,to_addr,subject,body_text,body_html,status,error,sent_at) VALUES(?,?,?,?,?,?,?,?)',
+              (None, email, subject, text, html_body, status, err, sent_at))
+    log(c, 'system', 'blast_email_' + status, to=email, error=err)
+    if status == 'sent' and bid:
+        row = c.execute('SELECT value FROM settings WHERE key=?', (bid,)).fetchone()
+        sent = set(json.loads(row[0]) if row else [])
+        sent.add(email.strip().lower())
+        c.execute('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', (bid, json.dumps(sorted(sent))))
     return status
 
 

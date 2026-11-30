@@ -562,7 +562,7 @@ def test_music_settings_and_audio_upload(admin, client):
     assert admin.put('/api/admin/campaign', json={'music_url': '/uploads/abc.exe'}, headers=ADMIN).status_code == 400
 
 
-def test_share_links_count_other_peoples_paid_entries(client, admin):
+def test_challenge_counts_own_tickets_and_link_sales(client, admin):
     r = client.post('/api/ambassadors', json={'name': 'Sarah Cohen', 'email': 'sarah@example.com'})
     assert r.status_code == 200, r.json
     code = r.json['code']
@@ -572,18 +572,18 @@ def test_share_links_count_other_peoples_paid_entries(client, admin):
     assert r.json['link'].endswith('/?ref=' + code)
     # same email returns the same link
     assert client.post('/api/ambassadors', json={'name': 'Sarah', 'email': 'SARAH@example.com'}).json['code'] == code
-    admin.put('/api/admin/campaign', json={'referral_threshold': 2}, headers=ADMIN)
+    admin.put('/api/admin/campaign', json={'referral_threshold': 3}, headers=ADMIN)
     s1 = spin(client, email='a@example.com', ref=code).json
-    assert s1['my_link']['code'] != code and s1['my_link']['sold'] == 0  # every entrant gets their own link
-    spin(client, email='sarah@example.com', ref=code)           # own link: doesn't count
+    assert s1['my_link']['code'] != code and s1['my_link']['sold'] == 1  # every entrant gets their own link; their own ticket counts
+    spin(client, email='sarah@example.com', ref=code)           # her own ticket counts (once)
     spin(client, email='b+decline@example.com', ref=code)       # declined: doesn't count
-    assert client.get(f'/api/ambassadors/{code}').json['sold'] == 1
+    assert client.get(f'/api/ambassadors/{code}').json['sold'] == 2
     spin(client, email='c@example.com', ref=code.upper())
     g = client.get(f'/api/ambassadors/{code}').json
-    assert g['sold'] == 2 and g['earned'] is True
+    assert g['sold'] == 3 and g['earned'] is True
     rows = admin.get('/api/admin/ambassadors').json['ambassadors']
     top = rows[0]
-    assert top['code'] == code and top['sold'] == 2 and top['reward_status'] == 'earned'
+    assert top['code'] == code and top['sold'] == 3 and top['reward_status'] == 'earned'
     assert admin.post(f"/api/admin/ambassadors/{top['id']}/reward", json={'status': 'fulfilled'}, headers=ADMIN).status_code == 200
     assert client.get('/api/ambassadors/nope-0000').status_code == 404
     assert client.post('/api/ambassadors', json={'name': '', 'email': 'x'}).status_code == 400
@@ -786,3 +786,30 @@ def test_offline_payment_validation(admin):
 
 def test_offline_entries_need_admin(client):
     assert client.post('/api/admin/offline-entries', json={}).status_code in (401, 403)
+
+
+def test_own_purchases_alone_can_earn_the_reward(client, admin):
+    admin.put('/api/admin/campaign', json={'referral_reward': 'Doma', 'referral_threshold': 2}, headers=ADMIN)
+    spin(client, email='solo@example.com'); spin(client, email='solo@example.com')
+    a = [x for x in admin.get('/api/admin/ambassadors').json['ambassadors'] if x['email'] == 'solo@example.com'][0]
+    assert a['sold'] == 2 and a['earned'] and a['reward_status'] == 'earned'
+
+
+def test_blast_email_personal_link_progress_and_once(client, admin, monkeypatch, tmp_path):
+    monkeypatch.setattr(core, 'SITE_URL', 'https://spin.example.org')
+    admin.put('/api/admin/campaign', json={'referral_reward': 'a $180 gift certificate to Doma', 'referral_threshold': 10}, headers=ADMIN)
+    spin(client, email='x@example.com', name='Moshe Klein'); spin(client, email='y@example.com')
+    body = dict(subject='Ambassador Challenge', message='Post your link on your status today!')
+    d = admin.post('/api/admin/blast/preview', json=body, headers=ADMIN).json
+    assert d['pending'] == 2
+    d = admin.post('/api/admin/blast/preview', json=dict(body, test_to='me@example.com'), headers=ADMIN).json
+    assert d['test_status'] == 'logged' and d['pending'] == 2  # a test doesn't count as sent
+    assert admin.post('/api/admin/blast', json=body, headers=ADMIN).status_code == 400  # needs confirm
+    assert admin.post('/api/admin/blast', json=dict(body, confirm='SEND'), headers=ADMIN).status_code == 409  # no SMTP here
+    c = core.connect(str(tmp_path / 'r.sqlite'))
+    st = core.send_blast_email(c, core.get_campaign(c), body['subject'], body['message'], 'x@example.com', 'Moshe Klein', '', core.blast_id(body['subject'], body['message']))
+    m = c.execute("SELECT body_text FROM emails WHERE to_addr='x@example.com' AND subject='Ambassador Challenge'").fetchone()[0]
+    assert m.startswith('Hi Moshe,') and "You're at 1 of 10" in m and 'https://spin.example.org/?ref=' in m and 'your own tickets count too' in m
+    assert st == 'logged'
+    c.commit(); c.close()
+    assert admin.post('/api/admin/blast/preview', json=dict(subject='Hi', message='short'), headers=ADMIN).status_code == 400

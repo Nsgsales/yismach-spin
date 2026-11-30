@@ -579,7 +579,7 @@ const referral = (() => {
     box.querySelector('[data-sb-link]').value = a.link;
     const text = `${(c && c.share_text) || 'Spin the dreidel and win a year of date nights:'} ${a.link}`;
     box.querySelector('[data-sb-wa]').href = 'https://wa.me/?text=' + encodeURIComponent(text);
-    if (a.earned) box.querySelector('.sb-progress').innerHTML = `<strong>${a.sold}</strong> entries through your link. <b>You’ve earned it!</b> We’ll be in touch.`;
+    if (a.earned) box.querySelector('.sb-progress').innerHTML = `<strong>${a.sold}</strong> tickets counted. <b>You’ve earned it!</b> We’ll be in touch.`;
   }
   document.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-sb-copy]'); if (!b) return;
@@ -594,7 +594,7 @@ const referral = (() => {
   async function init(camp) {
     const on = !!camp.referral_enabled;
     $('earn').hidden = !on;
-    if (camp.referral_reward) $$('[data-earn-lede]').forEach(e => { e.innerHTML = `Share your personal link. When <b>${esc(String(camp.referral_threshold))}</b> entries are made through it, we’ll thank you with <b>${esc(camp.referral_reward)}</b>.`; });
+    if (camp.referral_reward) $$('[data-earn-lede]').forEach(e => { e.innerHTML = `Share your personal link. Reach <b>${esc(String(camp.referral_threshold))}</b> tickets (your own tickets count too) and we’ll thank you with <b>${esc(camp.referral_reward)}</b>.`; });
     $$('[data-earn-terms]').forEach(e => { e.textContent = camp.referral_terms || ''; });
     if (!on) return;
     if (code && !incoming) {

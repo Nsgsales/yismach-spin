@@ -370,11 +370,9 @@ def create_app(db_path=None):
             c.commit()
             entry = c.execute('SELECT * FROM entries WHERE id=?', (entry_id,)).fetchone()
 
-            if ok_c and ref_amb and (camp.get('referral_reward') or '').strip():
-                sold, _ = core.ambassador_stats(c, ref_amb)
-                if sold == int(camp['referral_threshold']):
-                    core.log(c, 'system', 'referral_reward_earned', code=ref_amb['code'], name=ref_amb['name'], sold=sold)
-                    c.execute("UPDATE ambassadors SET reward_status='earned' WHERE id=? AND reward_status='none'", (ref_amb['id'],))
+            if ok_c:
+                core.update_reward(c, camp, ref_amb)
+                core.update_reward(c, camp, c.execute('SELECT * FROM ambassadors WHERE lower(email)=lower(?)', (email,)).fetchone())
                 c.commit()
 
             # 4. Confirmation email (logged to the outbox unless SMTP is configured), then the staff alert.
@@ -657,6 +655,8 @@ def create_app(db_path=None):
                 core.record_txn(c, 'offline', amt, True, ref, f'{ref} recorded by {actor()}', entry_id=cur.lastrowid, request_id=rid)
                 core.log(c, actor(), 'offline_entry_recorded', entry_id=cur.lastrowid, number=n, amount_cents=amt, kind=f['kind'],
                          check_number=f['check_number'])
+            if f['email']:
+                core.update_reward(c, camp, c.execute('SELECT * FROM ambassadors WHERE lower(email)=lower(?)', (f['email'],)).fetchone())
             c.commit()
             entry = load_entry(c, ids[0])
             email_status = core.deliver_email(c, entry, camp, actor()) if f['email'] else None
@@ -903,6 +903,63 @@ def create_app(db_path=None):
                     time.sleep(1)  # gentle on the Gmail sending limit
             finally:
                 share_job['running'] = False
+
+        threading.Thread(target=run, daemon=True).start()
+        return jsonify(ok=True, total=len(people))
+
+    blast_job = {'running': False, 'sent': 0, 'failed': 0, 'total': 0}
+
+    def blast_fields():
+        d = request.get_json(silent=True) or {}
+        subject, message = str(d.get('subject', '')).strip(), str(d.get('message', '')).strip()
+        if not (3 <= len(subject) <= 150 and 10 <= len(message) <= 5000):
+            return None, None, d
+        return subject, message, d
+
+    @app.post('/api/admin/blast/preview')
+    def blast_preview():
+        """How many people would get this message, and a test copy to one address."""
+        subject, message, d = blast_fields()
+        if not subject:
+            return jsonify(error='Enter a subject and a message.'), 400
+        bid = core.blast_id(subject, message)
+        with connect() as c:
+            pending = len(core.blast_recipients(c, bid))
+            test_to = str(d.get('test_to', '')).strip()
+            status = None
+            if test_to:
+                if not core.EMAIL_RE.fullmatch(test_to):
+                    return jsonify(error='Enter a valid email for the test.'), 400
+                status = core.send_blast_email(c, core.get_campaign(c), '[TEST] ' + subject, message, test_to, 'Test Person', '')
+        return jsonify(ok=True, pending=pending, test_status=status, smtp=core.smtp_configured(), **blast_job)
+
+    @app.post('/api/admin/blast')
+    def blast_send():
+        """Email the message to everyone who entered. Each person gets a given message once, so pressing again only resumes."""
+        subject, message, d = blast_fields()
+        if not subject:
+            return jsonify(error='Enter a subject and a message.'), 400
+        if d.get('confirm') != 'SEND':
+            return jsonify(error='Confirm to send.'), 400
+        if not core.smtp_configured():
+            return jsonify(error='Email sending is not set up (SMTP settings).'), 409
+        if blast_job['running'] or share_job['running']:
+            return jsonify(error='Already sending.'), 409
+        bid = core.blast_id(subject, message)
+        with connect() as c:
+            people = core.blast_recipients(c, bid)
+            core.log(c, actor(), 'blast_started', count=len(people), subject=subject)
+        blast_job.update(running=True, sent=0, failed=0, total=len(people))
+
+        def run():
+            try:
+                for email, name, phone in people:
+                    with connect() as c:
+                        st = core.send_blast_email(c, core.get_campaign(c), subject, message, email, name, phone, bid)
+                    blast_job['sent' if st == 'sent' else 'failed'] += 1
+                    time.sleep(1)  # gentle on the Gmail sending limit
+            finally:
+                blast_job['running'] = False
 
         threading.Thread(target=run, daemon=True).start()
         return jsonify(ok=True, total=len(people))

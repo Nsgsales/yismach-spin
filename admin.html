@@ -138,6 +138,14 @@
       <div class="card" id="shareCard"><h3>Email everyone their share link</h3>
         <p class="muted small" style="margin-top:0">New entries now get their personal link and a WhatsApp button in the confirmation email. This sends a short email with their link to everyone who entered before that. Each person gets it only once, so it’s safe to press again later.</p>
         <div class="row"><span class="muted small" id="shareCount"></span><button class="btn primary" id="shareGo">Send share links</button></div></div>
+      <div class="card" id="blastCard"><h3>Email everyone a message</h3>
+        <p class="muted small" style="margin-top:0">Goes to everyone who entered. Each email starts with “Hi [first name],” and ends with their personal share link, a WhatsApp button and their progress toward the challenge goal. Each person gets a given message only once, so pressing Send again only finishes anyone who was missed.</p>
+        <div class="form">
+          <label>Subject<input id="blastSubject" maxlength="150" placeholder="e.g. The Yismach Ambassador Challenge is on!"></label>
+          <label>Message<textarea id="blastMsg" rows="7" maxlength="5000"></textarea></label>
+          <div class="row"><input id="blastTest" type="email" placeholder="Send a test to (your email)"><button class="btn" id="blastTestGo">Send test</button></div>
+          <div class="row"><span class="muted small" id="blastCount"></span><button class="btn primary" id="blastGo">Send to everyone</button></div>
+        </div></div>
       <div class="filters"><input type="search" id="ambQ" placeholder="Search name, email or link"></div>
       <div class="table-wrap"><table><thead><tr><th>Ambassador</th><th>Personal link</th><th>Entries sold</th><th>Raised</th><th>Reward</th><th>Since</th></tr></thead><tbody id="ambRows"></tbody></table></div>
     </section>

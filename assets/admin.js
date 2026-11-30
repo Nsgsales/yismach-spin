@@ -333,7 +333,7 @@
   /* ambassadors (share-and-earn links) */
   const REWARD = { none: '—', earned: 'Reward due', fulfilled: 'Reward given' };
   async function loadAmb() {
-    const d = await api('/api/admin/ambassadors'); S.amb = d; loadShare();
+    const d = await api('/api/admin/ambassadors'); S.amb = d; loadShare(); blastStatus();
     $('ambIntro').textContent = `${d.ambassadors.length} personal links. Counts are paid entries made by other people through each link (a person’s own entries don’t count). Donors get a link automatically after they spin; you can also create one here for a volunteer.${d.reward ? ` Public reward: ${d.reward} at ${d.threshold} entries.` : ' No reward is shown publicly.'}`;
     renderAmb();
   }
@@ -371,6 +371,27 @@
   $('shareGo').addEventListener('click', async () => {
     if (!confirm('Email a personal share link to everyone who hasn’t received one yet?')) return;
     try { const r = await api('/api/admin/share-emails', { method: 'POST', body: { confirm: 'SEND' } }); toast(`Sending to ${r.total}…`); loadShare(); }
+    catch (err) { toast(err.message, true); }
+  });
+  const blastBody = (extra) => ({ subject: $('blastSubject').value, message: $('blastMsg').value, ...extra });
+  async function blastStatus(extra = {}) {
+    try {
+      const d = await api('/api/admin/blast/preview', { method: 'POST', body: blastBody(extra) });
+      $('blastCount').textContent = d.running ? `Sending… ${d.sent + d.failed} of ${d.total} done${d.failed ? ` (${d.failed} failed, see Emails)` : ''}.`
+        : (d.total ? `Last run: ${d.sent} sent${d.failed ? `, ${d.failed} failed` : ''}. ` : '') + `${d.pending} ${d.pending === 1 ? 'person' : 'people'} will get this message.` + (d.smtp ? '' : ' Email sending is not set up.');
+      $('blastGo').disabled = d.running || !d.pending || !d.smtp;
+      if (d.running) setTimeout(blastStatus, 3000);
+      return d;
+    } catch (err) { $('blastCount').textContent = err.message; $('blastGo').disabled = true; }
+  }
+  let blastT; ['blastSubject', 'blastMsg'].forEach(id => $(id).addEventListener('input', () => { clearTimeout(blastT); blastT = setTimeout(blastStatus, 600); }));
+  $('blastTestGo').addEventListener('click', async () => {
+    const d = await blastStatus({ test_to: $('blastTest').value });
+    if (d && d.test_status) toast(`Test email ${d.test_status}`, d.test_status === 'failed');
+  });
+  $('blastGo').addEventListener('click', async () => {
+    if (!confirm(`Send “${$('blastSubject').value}” to everyone who entered?`)) return;
+    try { const r = await api('/api/admin/blast', { method: 'POST', body: blastBody({ confirm: 'SEND' }) }); toast(`Sending to ${r.total}…`); blastStatus(); }
     catch (err) { toast(err.message, true); }
   });
   $('ambAdd').addEventListener('click', async () => {
