@@ -80,6 +80,17 @@
       </form>
     </dialog>
 
+    <dialog id="credDlg">
+      <form id="credForm" class="form" method="dialog" novalidate>
+        <h3 style="font-size:24px;color:var(--gold)" id="credTitle">Credit tickets</h3>
+        <p class="help">Tick the tickets this person brought in without using their link. Their own tickets already count automatically. A ticket credited to someone else moves to this person if you tick it.</p>
+        <input type="search" id="credQ" placeholder="Search name, email or ticket #">
+        <div class="table-wrap" style="max-height:50vh;overflow:auto"><table><tbody id="credRows"></tbody></table></div>
+        <p class="help" id="credSum"></p>
+        <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" id="credSave" value="default">Save</button></div>
+      </form>
+    </dialog>
+
     <dialog id="freeDlg">
       <form id="freeForm" class="form" method="dialog" novalidate>
         <h3 style="font-size:24px;color:var(--gold)">Register a mail-in (free) entry</h3>

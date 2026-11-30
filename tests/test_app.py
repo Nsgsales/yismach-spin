@@ -813,3 +813,23 @@ def test_blast_email_personal_link_progress_and_once(client, admin, monkeypatch,
     assert st == 'logged'
     c.commit(); c.close()
     assert admin.post('/api/admin/blast/preview', json=dict(subject='Hi', message='short'), headers=ADMIN).status_code == 400
+
+
+def test_admin_can_credit_tickets_sold_without_the_link(client, admin):
+    admin.put('/api/admin/campaign', json={'referral_reward': 'Doma', 'referral_threshold': 3}, headers=ADMIN)
+    admin.post('/api/admin/ambassadors', json={'name': 'Heshy Blumstein', 'email': 'heshy@example.com'}, headers=ADMIN)
+    spin(client, email='heshy@example.com', name='Heshy Blumstein')
+    spin(client, email='j@example.com', name='Joshua T'); spin(client, email='y@example.com', name='Yakov J')
+    other = client.post('/api/ambassadors', json={'name': 'Other Guy', 'email': 'o@example.com'}).json['code']
+    spin(client, email='z@example.com', name='Zev', ref=other)
+    h = [a for a in admin.get('/api/admin/ambassadors').json['ambassadors'] if a['email'] == 'heshy@example.com'][0]
+    lst = admin.get(f"/api/admin/ambassadors/{h['id']}/credit").json['entries']
+    by = {e['email']: e for e in lst}
+    assert by['heshy@example.com']['own'] and by['z@example.com']['other'] == 'Other Guy'
+    r = admin.post(f"/api/admin/ambassadors/{h['id']}/credit", json={'add': [by['j@example.com']['id'], by['y@example.com']['id']]}, headers=ADMIN).json
+    assert r['ok'] and r['sold'] == 3
+    h = [a for a in admin.get('/api/admin/ambassadors').json['ambassadors'] if a['email'] == 'heshy@example.com'][0]
+    assert h['sold'] == 3 and h['reward_status'] == 'earned'
+    r = admin.post(f"/api/admin/ambassadors/{h['id']}/credit", json={'remove': [by['y@example.com']['id']]}, headers=ADMIN).json
+    assert r['sold'] == 2
+    assert client.post(f"/api/admin/ambassadors/{h['id']}/credit", json={'add': []}).status_code in (401, 403)

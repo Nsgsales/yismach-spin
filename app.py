@@ -964,6 +964,50 @@ def create_app(db_path=None):
         threading.Thread(target=run, daemon=True).start()
         return jsonify(ok=True, total=len(people))
 
+    @app.get('/api/admin/ambassadors/<int:aid>/credit')
+    def admin_credit_list(aid):
+        """Paid tickets, marked with who each one is credited to, for crediting sales made without the link."""
+        with connect() as c:
+            a = c.execute('SELECT * FROM ambassadors WHERE id=?', (aid,)).fetchone()
+            if not a:
+                return jsonify(error='Not found.'), 404
+            names = {r['code']: r['name'] for r in c.execute('SELECT code, name FROM ambassadors')}
+            rows = []
+            for e in c.execute("SELECT id,number,name,email,amount_cents,ref_code,created FROM entries WHERE status='paid' ORDER BY id DESC"):
+                own = e['email'].strip().lower() == a['email'].strip().lower()
+                rows.append(dict(id=e['id'], number=e['number'], name=e['name'], email=e['email'], amount=e['amount_cents'] / 100,
+                                 created=e['created'], own=own, credited=e['ref_code'] == a['code'],
+                                 other=names.get(e['ref_code']) if e['ref_code'] and e['ref_code'] != a['code'] else None))
+        return jsonify(ambassador=dict(id=a['id'], name=a['name'], code=a['code']), entries=rows)
+
+    @app.post('/api/admin/ambassadors/<int:aid>/credit')
+    def admin_credit_save(aid):
+        """Credit (or un-credit) paid tickets to this person for the ambassador challenge."""
+        d = request.get_json(silent=True) or {}
+        try:
+            add = [int(x) for x in d.get('add') or []]
+            remove = [int(x) for x in d.get('remove') or []]
+        except (TypeError, ValueError):
+            return jsonify(error='Bad request.'), 400
+        with connect() as c:
+            a = c.execute('SELECT * FROM ambassadors WHERE id=?', (aid,)).fetchone()
+            if not a:
+                return jsonify(error='Not found.'), 404
+            for i in add:
+                e = c.execute("SELECT number, ref_code FROM entries WHERE id=? AND status='paid'", (i,)).fetchone()
+                if e and e['ref_code'] != a['code']:
+                    c.execute('UPDATE entries SET ref_code=?, updated=CURRENT_TIMESTAMP WHERE id=?', (a['code'], i))
+                    core.log(c, actor(), 'ticket_credited', entry_id=i, number=e['number'], to=a['code'], previous=e['ref_code'])
+            for i in remove:
+                e = c.execute('SELECT number FROM entries WHERE id=? AND ref_code=?', (i, a['code'])).fetchone()
+                if e:
+                    c.execute('UPDATE entries SET ref_code=NULL, updated=CURRENT_TIMESTAMP WHERE id=?', (i,))
+                    core.log(c, actor(), 'ticket_uncredited', entry_id=i, number=e['number'], code=a['code'])
+            camp = core.get_campaign(c)
+            core.update_reward(c, camp, a)
+            sold, _ = core.ambassador_stats(c, a)
+        return jsonify(ok=True, sold=sold, message=f"{a['name']} now has {sold} ticket{'s' if sold != 1 else ''}.")
+
     @app.post('/api/admin/ambassadors/<int:aid>/reward')
     def admin_ambassador_reward(aid):
         d = request.get_json(silent=True) or {}

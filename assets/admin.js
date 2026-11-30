@@ -345,13 +345,39 @@
       const st = a.reward_status === 'none' && a.earned ? 'earned' : a.reward_status;
       return `<tr><td>${esc(a.name)}<span class="sub">${esc(a.email)}${a.phone ? ' · ' + esc(a.phone) : ''}</span></td>
       <td class="mono"><a href="${esc(a.link)}" target="_blank" rel="noopener">${esc(a.code)}</a> <button class="btn sm" data-copy="${esc(a.link)}">Copy</button></td>
-      <td class="num"><b>${a.sold}</b>${S.amb.reward ? ` / ${th}${a.earned ? ' <span class="chip paid">reached</span>' : ''}` : ''}</td>
+      <td class="num"><button class="btn sm" data-credit="${a.id}">Credit tickets</button> <b>${a.sold}</b>${S.amb.reward ? ` / ${th}${a.earned ? ' <span class="chip paid">reached</span>' : ''}` : ''}</td>
       <td class="num">${money(a.raised)}</td>
       <td><select data-reward="${a.id}">${Object.entries(REWARD).map(([k, v]) => `<option value="${k}" ${k === st ? 'selected' : ''}>${v}</option>`).join('')}</select></td>
       <td class="num">${esc((a.created || '').slice(0, 10))}<span class="sub">${esc(a.source)}</span></td></tr>`;
     }).join('') || '<tr><td colspan="6" class="muted">No links yet.</td></tr>';
   }
   $('ambQ').addEventListener('input', renderAmb);
+  /* credit tickets sold without the link */
+  function renderCred() {
+    const q = $('credQ').value.trim().toLowerCase();
+    const rows = S.cred.entries.filter(e => !q || `${e.name} ${e.email} #${e.number} ${e.number}`.toLowerCase().includes(q));
+    $('credRows').innerHTML = rows.map(e => `<tr><td style="width:36px"><input type="checkbox" data-cid="${e.id}" ${e.own ? 'checked disabled' : S.credSel.has(e.id) ? 'checked' : ''}></td>
+      <td><b>#${e.number}</b></td><td>${esc(e.name)}<span class="sub">${esc(e.email)}</span></td><td class="num">${money(e.amount)}</td>
+      <td class="muted small">${e.own ? 'their own ticket' : e.other ? 'credited to ' + esc(e.other) : ''}</td></tr>`).join('') || '<tr><td class="muted">No tickets match.</td></tr>';
+    const own = S.cred.entries.filter(e => e.own).length;
+    $('credSum').textContent = `Total for the challenge: ${own + S.credSel.size} (${own} own + ${S.credSel.size} credited)`;
+  }
+  $('credQ').addEventListener('input', renderCred);
+  $('credRows').addEventListener('change', (e) => { const id = +e.target.dataset.cid; if (!id) return; e.target.checked ? S.credSel.add(id) : S.credSel.delete(id); renderCred(); });
+  $('ambRows').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-credit]'); if (!b) return;
+    try {
+      S.cred = await api(`/api/admin/ambassadors/${b.dataset.credit}/credit`);
+      S.credSel = new Set(S.cred.entries.filter(x => x.credited && !x.own).map(x => x.id)); S.credOrig = new Set(S.credSel);
+      $('credTitle').textContent = `Credit tickets to ${S.cred.ambassador.name}`; $('credQ').value = ''; renderCred(); $('credDlg').showModal();
+    } catch (err) { toast(err.message, true); }
+  });
+  $('credSave').addEventListener('click', async (e) => {
+    e.preventDefault();
+    const add = [...S.credSel].filter(i => !S.credOrig.has(i)), remove = [...S.credOrig].filter(i => !S.credSel.has(i));
+    try { const r = await api(`/api/admin/ambassadors/${S.cred.ambassador.id}/credit`, { method: 'POST', body: { add, remove } }); $('credDlg').close(); toast(r.message); loadAmb(); }
+    catch (err) { toast(err.message, true); }
+  });
   $('ambRefresh').addEventListener('click', () => loadAmb().then(() => toast('Updated')));
   $('ambRows').addEventListener('click', async (e) => { const b = e.target.closest('[data-copy]'); if (b) { try { await navigator.clipboard.writeText(b.dataset.copy); toast('Link copied'); } catch { prompt('Copy this link:', b.dataset.copy); } } });
   $('ambRows').addEventListener('change', async (e) => {
