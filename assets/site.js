@@ -531,8 +531,8 @@ function blitzNudge() {
   setTimeout(() => {
     if ($('reveal').hidden || !$('halfPop').hidden) return;
     $('ppGift').textContent = '⚡'; $('ppK').textContent = 'Don’t stop now';
-    $('pp-h').innerHTML = 'Spin once more,<br><em>get a 3rd FREE</em>';
-    $('ppP').innerHTML = 'Your next spin is <b>half price</b> too, and we’ll add a <b>3rd entry free</b>, automatically.';
+    $('pp-h').innerHTML = 'Buy 1 more at half price,<br><em>get a 3rd FREE</em>';
+    $('ppP').innerHTML = 'Tonight it’s <b>Buy 2, Get 1 Free</b> too! Spin once more at <b>half price</b> and we’ll add a <b>3rd entry free</b>, automatically.';
     $('ppGoT').textContent = 'Spin again at half price'; state.nudge = true;
     $('promoPop').hidden = false;
     if (gsap && !reduced) gsap.fromTo('.pp-card', { opacity: 0, scale: 0.8, y: 30 }, { opacity: 1, scale: 1, y: 0, duration: 0.6, ease: 'back.out(1.7)' });
