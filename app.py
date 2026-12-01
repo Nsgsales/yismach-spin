@@ -164,7 +164,9 @@ def create_app(db_path=None):
             data['auth_text'] = core.auth_text(camp, info)
             data['marketing_text'] = camp['marketing_consent_text'].replace('{org}', core.org_display(camp))
             data['legal_draft'] = camp.get('legal_approval_status') != 'approved'
-            data['promo_active'] = bool(core.promo_window(camp))
+            w = core.promo_window(camp)
+            data['promo_active'] = bool(w)
+            data['promo_ends_at'] = w[1].replace(' ', 'T') + 'Z' if w else None
             return jsonify(campaign=data, status=public_status(c))
 
     # ─────────────── share-and-earn links ───────────────

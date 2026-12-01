@@ -58,7 +58,7 @@
         <li><span class="p-num">1</span><span class="p-lbl">grand prize winner</span></li>
       </ul>
       <div class="hero-actions">
-        <p class="promo" data-promo hidden>🎁 <b>24 hours only:</b> buy 2 spins, get a 3rd entry <b>FREE</b><span data-promo-end></span></p>
+        <button class="promo promo-big" type="button" data-promo data-open-checkout hidden><span class="pb-gift" aria-hidden="true">🎁</span><span><b class="pb-h">Buy 2, get 1 FREE</b><span class="pb-s">24 hours only · ends in <b data-promo-left>24h</b></span></span></button>
         <button class="cta" id="cta" type="button" data-open-checkout><span>Spin the Dreidel</span></button>
         <p class="avail"><strong id="remaining">—</strong> of <span class="maxT">360</span> entries left<br><span>Enter for as little as <b data-unit>$1</b>, or choose a fixed price of <b>$180</b></span></p>
         <div class="claimed" id="claimed" hidden><div class="cl-bar"><i id="clBar"></i></div><p><b id="clN">0</b> of <span class="maxT">360</span> entries claimed</p></div>
@@ -261,6 +261,19 @@
       <button class="ghost" id="again" type="button">Enter again</button>
       <button class="link" id="done" type="button">Done</button>
     </div>
+  </div>
+</div>
+
+<div class="promo-pop" id="promoPop" hidden role="dialog" aria-modal="true" aria-labelledby="pp-h">
+  <div class="pp-card">
+    <button class="pp-x" type="button" data-pp-close aria-label="Close">×</button>
+    <div class="pp-gift" aria-hidden="true">🎁</div>
+    <p class="pp-k">24 hours only</p>
+    <h2 id="pp-h" class="pp-h">Buy 2,<br><em>get 1 FREE</em></h2>
+    <p class="pp-p">Spin the dreidel twice and we add a <b>3rd entry free</b>, automatically. Three chances to win, for the price of two.</p>
+    <div class="pp-clock"><span>Ends in</span><b data-promo-left>24h</b></div>
+    <button class="cta pp-go" type="button" id="ppGo"><span>Spin now</span></button>
+    <button class="link pp-later" type="button" data-pp-close>Maybe later</button>
   </div>
 </div>
 

@@ -467,12 +467,40 @@ function setSlides(list) {
   list.slice(1).forEach(s => { const im = new Image(); im.src = s.img; if (s.logo) { const lg = new Image(); lg.src = s.logo; } });
 }
 
+/* buy 2 get 1 free: live countdown + a big popup once per visit */
+let promoTimer;
+function promoPop(c) {
+  const end = c.promo_ends_at ? Date.parse(c.promo_ends_at) : 0;
+  clearInterval(promoTimer);
+  if (!c.promo_active || !end) return;
+  const tick = () => {
+    const ms = end - Date.now();
+    if (ms <= 0) { clearInterval(promoTimer); $$('[data-promo]').forEach(el => { el.hidden = true; }); $('promoPop').hidden = true; return; }
+    const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60;
+    $$('[data-promo-left]').forEach(el => { el.textContent = h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m ${String(s).padStart(2, '0')}s`; });
+  };
+  tick(); promoTimer = setInterval(tick, 1000);
+  let seen = false;
+  try { seen = sessionStorage.getItem('promoSeen') === c.promo_ends_at; } catch (e) { /* storage blocked */ }
+  if (seen) return;
+  setTimeout(() => {
+    if (!$('reveal').hidden || document.querySelector('dialog[open]') || document.body.style.overflow === 'hidden') return;
+    $('promoPop').hidden = false;
+    try { sessionStorage.setItem('promoSeen', c.promo_ends_at); } catch (e) { /* storage blocked */ }
+    if (gsap && !reduced) gsap.fromTo('.pp-card', { opacity: 0, scale: 0.8, y: 30 }, { opacity: 1, scale: 1, y: 0, duration: 0.6, ease: 'back.out(1.7)' });
+    setTimeout(() => $('ppGo').focus({ preventScroll: true }), 50);
+  }, 1500);
+}
+function closePromo() { $('promoPop').hidden = true; }
+$$('[data-pp-close]').forEach(b => b.addEventListener('click', closePromo));
+$('promoPop').addEventListener('click', (e) => { if (e.target.id === 'promoPop') closePromo(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('promoPop').hidden) closePromo(); });
+$('ppGo').addEventListener('click', () => { closePromo(); openCheckout(); });
+
 function renderCampaign(c) {
   state.campaign = c;
   document.querySelectorAll('[data-promo]').forEach(el => { el.hidden = !c.promo_active; });
-  const pe = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(c.promo_end || '');  // New York time, shown as written
-  if (pe) { const d = new Date(+pe[1], pe[2] - 1, +pe[3], +pe[4], +pe[5]);
-    setText('[data-promo-end]', ` · ends ${d.toLocaleDateString('en-US', { weekday: 'long' })} ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(':00', '')}`); }
+  promoPop(c);
   for (const k of ['presents', 'title', 'subtitle', 'intro', 'tagline', 'prize_title', 'prize_description', 'org_name']) setText(`[data-c="${k}"]`, c[k]);
   document.title = `${c.title} · ${c.org_name}`;
   // headline: one line per sentence, last line in gold italic
