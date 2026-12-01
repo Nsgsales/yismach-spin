@@ -1096,6 +1096,44 @@ def send_ambassador_summary(c, campaign, amb):
     return status
 
 
+REWARD_ALERT_KEY = 'reward_alerts_sent'
+
+
+def reward_alert_notices(c, campaign):
+    """One staff email per person who has reached the ambassador goal and hasn't been reported yet.
+    Marks them reported. Returns [(recipients, subject, text)]."""
+    to = [a.strip() for a in (campaign.get('notify_emails') or '').split(',') if a.strip()] or \
+        ([campaign['org_email']] if campaign.get('org_email') else [])
+    if not to:
+        return []
+    goal = int(campaign.get('referral_threshold') or 10)
+    row = c.execute('SELECT value FROM settings WHERE key=?', (REWARD_ALERT_KEY,)).fetchone()
+    sent = set(json.loads(row[0]) if row else [])
+    reward = (campaign.get('referral_reward') or '').strip() or 'the ambassador reward'
+    out = []
+    for a in c.execute('SELECT * FROM ambassadors ORDER BY id').fetchall():
+        if a['code'] in sent:
+            continue
+        sold, cents = ambassador_stats(c, a)
+        if sold < goal:
+            continue
+        own = c.execute("SELECT COUNT(*) FROM entries WHERE status='paid' AND lower(email)=lower(?)", (a['email'],)).fetchone()[0]
+        delivered = a['reward_status'] == 'fulfilled'
+        subject = f"🏆 {a['name']} reached {sold} tickets: reward {'already delivered' if delivered else 'due'}"
+        text = (f"{a['name']} has reached the ambassador goal of {goal} tickets.\n\n"
+                f"Tickets counted: {sold} ({own} their own, {sold - own} through their link)\n"
+                f"Raised: {money(cents)}\n"
+                f"Email: {a['email']}\nPhone: {a['phone'] or '-'}\n\n"
+                + ("This reward is already marked as delivered in the admin." if delivered else
+                   f"They've earned {reward}. Once you've given it to them, mark it delivered in Admin → Ambassadors.")
+                + (f"\n\n{SITE_URL}/admin" if SITE_URL else ''))
+        out.append((to, subject, text))
+        sent.add(a['code'])
+    if out:
+        c.execute('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', (REWARD_ALERT_KEY, json.dumps(sorted(sent))))
+    return out
+
+
 def send_staff_notice(connect_fn, notice, entry_id):
     """Send the alert in the background so the donor never waits for it; record it in the outbox."""
     import threading

@@ -483,6 +483,7 @@ def create_app(db_path=None):
                 core.update_reward(c, camp, ref_amb)
                 core.update_reward(c, camp, c.execute('SELECT * FROM ambassadors WHERE lower(email)=lower(?)', (email,)).fetchone())
                 c.commit()
+                alert_rewards()
 
             # 4. Confirmation email (logged to the outbox unless SMTP is configured), then the staff alert.
             if ok_c:
@@ -515,6 +516,27 @@ def create_app(db_path=None):
 
     def actor():
         return 'admin:' + (session.get('admin') or 'api-token')
+
+    def alert_rewards():
+        """Email staff when anyone reaches the ambassador goal (once per person)."""
+        try:
+            with connect() as c3:
+                c3.execute('BEGIN IMMEDIATE')
+                notices = core.reward_alert_notices(c3, core.get_campaign(c3))
+                c3.commit()
+            for n in notices:
+                core.send_staff_notice(connect, n, None)
+        except Exception as e:  # noqa: BLE001
+            app.logger.warning('reward alert failed: %s', e)
+
+    reward_check = {'done': False}
+
+    @app.before_request
+    def catch_up_reward_alerts():
+        # once after each start: report anyone who already reached the goal
+        if not reward_check['done']:
+            reward_check['done'] = True
+            threading.Thread(target=alert_rewards, daemon=True).start()
 
     @app.before_request
     def remember_site_url():
@@ -780,6 +802,7 @@ def create_app(db_path=None):
             if f['email']:
                 core.update_reward(c, camp, c.execute('SELECT * FROM ambassadors WHERE lower(email)=lower(?)', (f['email'],)).fetchone())
             c.commit()
+            alert_rewards()
             entry = load_entry(c, ids[0])
             email_status = core.deliver_email(c, entry, camp, actor()) if f['email'] else None
             c.commit()
@@ -1128,6 +1151,8 @@ def create_app(db_path=None):
             camp = core.get_campaign(c)
             core.update_reward(c, camp, a)
             sold, _ = core.ambassador_stats(c, a)
+            c.commit()
+        alert_rewards()
         return jsonify(ok=True, sold=sold, message=f"{a['name']} now has {sold} ticket{'s' if sold != 1 else ''}.")
 
     summary_job = {'running': False, 'sent': 0, 'failed': 0, 'total': 0}

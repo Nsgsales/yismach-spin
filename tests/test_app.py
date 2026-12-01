@@ -1037,3 +1037,23 @@ def test_contacts_for_whatsapp(client, admin):
     cs = admin.get('/api/admin/contacts').json['contacts']
     by = {x['wa']: x for x in cs}
     assert by['17185550101']['tickets'] == 2 and len([x for x in cs if x['wa'] == '17185550101']) == 1
+
+
+def test_staff_told_once_when_someone_reaches_ten(client, admin):
+    admin.put('/api/admin/campaign', json={'notify_emails': 'boss@example.com'}, headers=ADMIN)
+    for _ in range(9):
+        spin(client, email='amb@example.com')
+    alerts = lambda: [m for m in admin.get('/api/admin/emails').json['emails'] if m['subject'].startswith('🏆')]
+    import time as _t
+    _t.sleep(0.3)
+    assert alerts() == []
+    spin(client, email='amb@example.com')  # 10th
+    for _ in range(20):
+        if alerts():
+            break
+        _t.sleep(0.1)
+    a = alerts()
+    assert len(a) == 1 and a[0]['to_addr'] == 'boss@example.com' and 'reached 10 tickets' in a[0]['subject']
+    spin(client, email='amb@example.com')  # 11th: no second alert
+    _t.sleep(0.4)
+    assert len(alerts()) == 1
