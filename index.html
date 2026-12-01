@@ -58,6 +58,7 @@
         <li><span class="p-num">1</span><span class="p-lbl">grand prize winner</span></li>
       </ul>
       <div class="hero-actions">
+        <p class="promo" data-promo hidden>🎁 <b>Today only:</b> buy 2 spins, get a 3rd entry <b>FREE</b></p>
         <button class="cta" id="cta" type="button" data-open-checkout><span>Spin the Dreidel</span></button>
         <p class="avail"><strong id="remaining">—</strong> of <span class="maxT">360</span> entries left<br><span>Enter for as little as <b data-unit>$1</b>, or choose a fixed price of <b>$180</b></span></p>
         <div class="claimed" id="claimed" hidden><div class="cl-bar"><i id="clBar"></i></div><p><b id="clN">0</b> of <span class="maxT">360</span> entries claimed</p></div>
@@ -204,6 +205,7 @@
         <label class="pkg"><input type="radio" name="pkg" value="spin" checked><span><b>Spin the dreidel</b><em>Your number is your donation: <span data-unit>$1</span> – <span class="maxPriceT">$360</span></em></span></label>
         <label class="pkg"><input type="radio" name="pkg" value="chai"><span><b>Fixed price · $180</b><em>1 entry at a flat price</em></span></label>
       </fieldset>
+      <p class="promo small" data-promo hidden>🎁 <b>Today only:</b> buy 2, get a 3rd entry free. It’s added automatically after your 2nd.</p>
       <p class="hint">Your entry number is emailed to you.</p>
       <button class="cta" type="button" id="next"><span>Continue</span></button>
     </div>
@@ -239,6 +241,7 @@
     <p class="big-number"><span class="hash">№</span><span id="rNumber">0</span></p>
     <p class="r-amount"><span id="rAmount">$0</span><span class="r-amount-l">your donation</span></p>
     <p class="r-status" id="rStatus"></p>
+    <p class="r-bonus" id="rBonus" hidden></p>
     <dl class="r-meta">
       <div><dt>Confirmation</dt><dd id="rConf">—</dd></div>
       <div><dt>Authorization</dt><dd id="rAuth">—</dd></div>

@@ -465,3 +465,10 @@ mark.ph{background:rgba(255,181,71,.14);color:#ffc976;border:1px dashed rgba(255
 .guide .kicker,.overview .kicker{letter-spacing:.34em}
 @media (max-width:860px){.claimed{margin:12px auto 0}}
 @media (max-width:520px){.nav .brand span{font-size:11px;letter-spacing:.2em;white-space:nowrap}.nav-cta{white-space:nowrap;padding:9px 12px;font-size:11px;letter-spacing:.1em}.nav-right{gap:8px}.nav .brand img{width:30px;height:30px}}
+
+/* buy 2 get 1 free */
+.promo{flex-basis:100%;margin:0;padding:10px 16px;border:1px dashed #d4a64a;border-radius:14px;background:rgba(212,166,74,.12);color:#f4ecdc;font:500 15px/1.4 var(--sans)}
+.promo b{color:#f2d084}
+.promo.small{font-size:13.5px;margin:4px 0 10px;flex-basis:auto}
+.r-bonus{margin:10px auto 0;max-width:30em;padding:10px 14px;border:1px dashed #d4a64a;border-radius:12px;background:rgba(212,166,74,.12);font:500 14.5px/1.45 var(--sans);color:#f4ecdc}
+.r-bonus b{color:#f2d084}

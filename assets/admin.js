@@ -85,7 +85,7 @@
       <td>${esc(e.name)}<span class="sub">${esc(e.email)}</span></td>
       <td class="num">${esc(e.phone)}</td>
       <td class="num">${e.method === 'free' ? 'Free' : money(e.amount)}${e.package && e.package !== 'spin' ? `<span class="sub">${esc(e.package_label)}</span>` : ''}${e.rules_version ? `<span class="sub" title="${esc(e.consent_text || '')}">consent ${esc(e.consent_at || '')} · rules ${esc(e.rules_version)}${e.marketing_opt_in ? ' · marketing ✓' : ''}</span>` : ''}${e.received_at ? `<span class="sub">received ${esc(e.received_at)}</span>` : ''}</td>
-      <td><span class="chip ${e.status}">${STATUS[e.status]}</span></td>
+      <td><span class="chip ${e.status}">${e.package === 'bonus' ? 'Free (bonus)' : STATUS[e.status]}</span></td>
       <td>${e.email_status ? `<span class="chip ${e.email_status}">${e.email_status}</span>` : '<span class="sub">—</span>'}</td>
       <td class="num">${esc(e.created)}</td>
       <td class="acts">${actions(e)}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No entries match.</td></tr>';
@@ -229,7 +229,9 @@
         <label>Drawing date (shown publicly)<input data-k="drawing_date" placeholder="e.g. Sunday, December 21, 2026"></label>
         <label>Show the “entries claimed” bar from<input type="number" min="0" data-k="progress_min"><p class="help">Hidden until this many entries are claimed, so early numbers don’t look small.</p></label>
         <label>Entries open<input type="datetime-local" data-k="start_at"></label>
-        <label>Entries close<input type="datetime-local" data-k="end_at"></label></div>
+        <label>Entries close<input type="datetime-local" data-k="end_at"></label>
+        <label>Buy 2 get 1 free: starts<input type="datetime-local" data-k="promo_start"><p class="help">Every 2 paid online entries in this window earn a free bonus entry. Clear both to turn it off.</p></label>
+        <label>Buy 2 get 1 free: ends<input type="datetime-local" data-k="promo_end"></label></div>
         <p class="help" id="grossHelp"></p>
         <label class="check" style="margin-top:10px"><input type="checkbox" data-k="sales_paused"> Pause entries</label></fieldset>
       <fieldset><legend>Organization &amp; legal information</legend>

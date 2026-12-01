@@ -469,6 +469,7 @@ function setSlides(list) {
 
 function renderCampaign(c) {
   state.campaign = c;
+  document.querySelectorAll('[data-promo]').forEach(el => { el.hidden = !c.promo_active; });
   for (const k of ['presents', 'title', 'subtitle', 'intro', 'tagline', 'prize_title', 'prize_description', 'org_name']) setText(`[data-c="${k}"]`, c[k]);
   document.title = `${c.title} · ${c.org_name}`;
   // headline: one line per sentence, last line in gold italic
@@ -780,6 +781,10 @@ function reveal(d) {
     st.textContent = d.email_status === 'sent' ? `Thank you! Donation received${mode}. Your entry confirmation is on its way to your inbox.`
       : `Thank you! Donation received${mode}. Your entry confirmation is ready.`;
   } else { st.classList.add('warn'); st.textContent = 'Your number is held, but the payment didn’t go through. Our team will contact you to complete it.'; }
+  const rb = $('rBonus'), bonus = d.bonus || [];
+  rb.hidden = !(bonus.length || (d.promo && d.promo.one_more));
+  rb.innerHTML = bonus.length ? `🎁 <b>Bonus!</b> Buy 2, get 1 free: you also got entry <b>#${bonus.join(' & #')}</b>, free. It’s in your email too.`
+    : '🎁 <b>Spin once more today</b> and get a 3rd entry <b>FREE</b>!';
   const c = state.campaign || {};
   const myLink = d.my_link ? d.my_link.link : `${location.origin}/`;
   $('share').href = 'https://wa.me/?text=' + encodeURIComponent(`${c.share_text || 'Spin the dreidel and win a year of date nights:'} ${myLink}`);

@@ -14,6 +14,13 @@ import raffle_core as core  # noqa: E402
 ADMIN = {'X-Requested-With': 'raffle-admin'}
 
 
+@pytest.fixture(autouse=True)
+def no_promo(monkeypatch):
+    # the dated buy-2-get-1 default would make results depend on the day the tests run
+    monkeypatch.setitem(core.DEFAULT_CAMPAIGN, 'promo_start', '')
+    monkeypatch.setitem(core.DEFAULT_CAMPAIGN, 'promo_end', '')
+
+
 @pytest.fixture
 def make(tmp_path):
     def _make(db=None):
@@ -874,3 +881,33 @@ def test_catch_up_summary_lists_past_link_sales_once(client, admin, monkeypatch,
     assert 'Heshy Blumstein:' not in txt and "You're at 3 of 10" in txt
     assert f"Total raised through your link: {core.money(round((a['amount'] + b['amount']) * 100))}" in txt
     c.close()
+
+
+def test_buy_two_get_one_free(client, admin):
+    from datetime import datetime, timedelta
+    now = datetime.now(core.TZ)
+    assert client.get('/api/campaign').json['campaign']['promo_active'] is False
+    admin.put('/api/admin/campaign', json={'promo_start': (now - timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M'),
+                                           'promo_end': (now + timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M')}, headers=ADMIN)
+    assert client.get('/api/campaign').json['campaign']['promo_active'] is True
+    r1 = spin(client, email='b@example.com')
+    assert r1.json['bonus'] == [] and r1.json['promo'] == {'active': True, 'one_more': True}
+    spin(client, email='other@example.com')  # someone else's purchase doesn't count
+    r2 = spin(client, email='B@example.com', package='chai')
+    assert len(r2.json['bonus']) == 1 and r2.json['promo']['one_more'] is False
+    bn = r2.json['bonus'][0]
+    assert bn not in (r1.json['number'], r2.json['number'])
+    r3 = spin(client, email='b@example.com')
+    assert r3.json['bonus'] == [] and r3.json['promo']['one_more'] is True
+    assert len(spin(client, email='b@example.com').json['bonus']) == 1
+    d = admin.get('/api/admin').json
+    bonus = [e for e in d['entries'] if e['package'] == 'bonus']
+    assert len(bonus) == 2 and all(e['status'] == 'free' and e['amount'] == 0 for e in bonus)
+    assert bonus[-1]['number'] == bn and bonus[0]['package_label'] == 'Bonus: buy 2 get 1 free'
+    assert d['total'] == sum(e['amount'] for e in d['entries'] if e['status'] == 'paid')
+    mails = admin.get('/api/admin/emails').json['emails']
+    assert any(m['number'] == bn for m in mails)
+    # turned off: no more bonuses
+    admin.put('/api/admin/campaign', json={'promo_start': '', 'promo_end': ''}, headers=ADMIN)
+    spin(client, email='b@example.com'); r = spin(client, email='b@example.com')
+    assert r.json['bonus'] == [] and r.json['promo']['active'] is False

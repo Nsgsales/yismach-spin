@@ -84,6 +84,8 @@ DEFAULT_CAMPAIGN = {
     "start_at": "",
     "end_at": "",
     "sales_paused": False,
+    # Buy 2 get 1 free: during this window (New York time) every 2 paid online entries earn a free bonus entry.
+    "promo_start": "2026-12-01T00:00", "promo_end": "2026-12-01T23:59",
     "prizes_confirmed": True,
     "share_text": "The Golden Spin: win $300 at each of 10 of New York's best kosher restaurants, plus $1,500 in Uber rides. Enter from $1:",
     # ── legal & compliance (placeholders until verified; see legal.py) ──
@@ -121,7 +123,7 @@ DEFAULT_CAMPAIGN = {
 
 PUBLIC_CAMPAIGN_KEYS = ["org_name", "presents", "title", "subtitle", "headline", "intro", "tagline", "prize_title",
                         "prize_description", "dining_each", "prize_items", "progress_min", "prize_image", "reveal_image", "reveal_caption", "hero_images", "hero_source", "referral_enabled", "referral_threshold", "referral_reward", "referral_terms", "music_source", "music_autostart", "music_youtube", "music_title", "music_url", "restaurants", "transport", "winners", "drawing_date",
-                        "start_at", "end_at", "prizes_confirmed", "share_text",
+                        "start_at", "end_at", "promo_start", "promo_end", "prizes_confirmed", "share_text",
                         "org_legal_name", "org_nonprofit_status", "org_ein", "org_address", "org_email", "org_phone",
                         "campaign_purpose", "campaign_number", "rules_version", "free_entry_enabled", "min_age",
                         "eligible_regions", "entries_per_person", "prize_arv", "winner_info", "drawing_method"]
@@ -620,6 +622,8 @@ def share_block(campaign, link):
 def render_email(campaign, entry, link=None, group=None):
     group = group or [entry]
     amount = 'Free entry (no donation)' if entry['status'] == 'free' else money(sum(e['amount_cents'] for e in group))
+    if entry['status'] == 'free' and 'package' in entry.keys() and entry['package'] == BONUS_PACKAGE:
+        amount = 'Free bonus entry (buy 2, get 1 free)'
     pkg = entry['package'] if 'package' in entry.keys() else 'spin'
     if (pkg in PACKAGES or pkg in OFFLINE_PACKAGES) and entry['status'] != 'free':
         amount += f" ({PACKAGE_LABELS[pkg]})"
@@ -676,6 +680,38 @@ def smtp_send(to, subject, text, html_body=None):
         return 'sent', None, now_iso()
     except Exception as e:  # keep the entry; surface the failure in the admin outbox
         return 'failed', str(e)[:300], None
+
+
+def promo_window(campaign, at=None):
+    """(start, end) in UTC text if the buy-2-get-1-free promotion is running now, else None."""
+    try:
+        start, end = (datetime.fromisoformat(campaign[k]).replace(tzinfo=TZ) for k in ('promo_start', 'promo_end'))
+    except (KeyError, TypeError, ValueError):
+        return None
+    now = at or datetime.now(TZ)
+    if not (start <= now < end):
+        return None
+    utc = lambda d: d.astimezone(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
+    return utc(start), utc(end)
+
+
+def promo_paid(c, campaign, email):
+    """Paid online entries this person bought during the promotion."""
+    w = promo_window(campaign)
+    if not w:
+        return 0
+    return c.execute("""SELECT COUNT(*) FROM entries WHERE status='paid' AND package IN ('spin','chai')
+                        AND lower(email)=lower(?) AND created>=? AND created<?""", (email, *w)).fetchone()[0]
+
+
+def bonus_owed(c, campaign, email):
+    """Free bonus entries earned (1 for every 2 paid during the promotion) and not yet given."""
+    w = promo_window(campaign)
+    if not w:
+        return 0
+    given = c.execute("SELECT COUNT(*) FROM entries WHERE package=? AND lower(email)=lower(?) AND created>=?",
+                      (BONUS_PACKAGE, email, w[0])).fetchone()[0]
+    return max(promo_paid(c, campaign, email) // 2 - given, 0)
 
 
 def purchase_group(c, entry):
@@ -983,6 +1019,7 @@ def pick_winners(seed, public_entropy, eligible, count):
 EMAIL_RE = re.compile(r'[^\s@]+@[^\s@]+\.[^\s@]+')
 # Fixed-price options next to the spin. (entries, total price in cents); the spin itself is 'spin'.
 PACKAGES = {'chai': (1, 18000)}
+BONUS_PACKAGE = 'bonus'  # free entry earned with "buy 2 get 1 free"
 PACKAGE_LABELS = {'spin': 'Spin', 'chai': 'Fixed price $180', 'check': 'Check', 'cash': 'Cash'}
 OFFLINE_PACKAGES = ('check', 'cash')  # paid in person; recorded by staff, never charged or refunded through Stripe
 
@@ -1011,7 +1048,7 @@ def validate_campaign(data, current):
     """Merge admin edits into the campaign config with type checks."""
     out = copy.deepcopy(current)
     text_keys = ['org_name', 'presents', 'title', 'subtitle', 'headline', 'intro', 'tagline', 'prize_title',
-                 'prize_description', 'dining_each', 'prize_image', 'reveal_image', 'reveal_caption', 'drawing_date', 'start_at', 'end_at', 'share_text',
+                 'prize_description', 'dining_each', 'prize_image', 'reveal_image', 'reveal_caption', 'drawing_date', 'start_at', 'end_at', 'promo_start', 'promo_end', 'share_text',
                  'email_subject', 'email_body']
     for k in text_keys:
         if k in data:

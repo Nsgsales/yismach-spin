@@ -164,6 +164,7 @@ def create_app(db_path=None):
             data['auth_text'] = core.auth_text(camp, info)
             data['marketing_text'] = camp['marketing_consent_text'].replace('{org}', core.org_display(camp))
             data['legal_draft'] = camp.get('legal_approval_status') != 'approved'
+            data['promo_active'] = bool(core.promo_window(camp))
             return jsonify(campaign=data, status=public_status(c))
 
     # ─────────────── share-and-earn links ───────────────
@@ -267,15 +268,58 @@ def create_app(db_path=None):
                 app.logger.warning('share link not created for %s: %s', email, e)
                 return None
 
+        bonus = []
+
         def result(entry, camp):
             with connect() as c2:
                 group = core.purchase_group(c2, entry)
+                promo = core.promo_window(camp) is not None
+                paid_today = core.promo_paid(c2, camp, email) if promo else 0
             total = sum(e['amount_cents'] for e in group)
             return jsonify(my_link=my_link(camp), number=entry['number'], numbers=[e['number'] for e in group],
                            package=entry['package'], amount=total / 100, amount_display=core.money(total),
                            confirmation=', '.join(core.confirmation_code(e['number']) for e in group), authorization_id=entry['authorization_id'],
                            payment_status=entry['status'], payment_mode=core.PAYMENT_MODE, simulated=not is_stripe, processor=gateway.name,
-                           email_status=entry_email_status(entry['id']), title=camp['title'])
+                           email_status=entry_email_status(entry['id']), title=camp['title'],
+                           bonus=bonus, promo=dict(active=promo, one_more=promo and paid_today % 2 == 1))
+
+        def award_bonus(camp):
+            """Buy 2 get 1 free: add the free bonus entries this person has earned. Never blocks the paid entry."""
+            try:
+                c3 = connect()
+                try:
+                    c3.execute('BEGIN IMMEDIATE')
+                    owed = core.bonus_owed(c3, camp, email)
+                    lim = int(camp.get('entries_per_person') or 0)
+                    if lim:
+                        owed = min(owed, max(lim - core.person_entry_count(c3, email), 0))
+                    taken = core.active_numbers(c3)
+                    available = [n for n in range(1, core.get_max_tickets(c3) + 1) if n not in taken]
+                    new_ids = []
+                    for k in range(min(owed, len(available))):
+                        n = secrets.choice([x for x in available if x not in bonus])
+                        cur = c3.execute('''INSERT INTO entries(number,name,email,phone,request_id,amount_cents,status,method,consent_at,
+                                             consent_text,rules_version,campaign_number,marketing_opt_in,payment_mode,package,notes)
+                                           VALUES(?,?,?,?,?,0,'free','free',?,?,?,?,?,?,?,?)''',
+                                         (n, name, email, phone, f'{rid}-bonus{k + 1}', core.now_iso(),
+                                          'Free bonus entry: buy 2 get 1 free promotion. Eligibility and Official Rules accepted.',
+                                          camp.get('rules_version'), camp.get('campaign_number'), marketing, core.PAYMENT_MODE,
+                                          core.BONUS_PACKAGE, 'Buy 2 get 1 free'))
+                        bonus.append(n)
+                        new_ids.append(cur.lastrowid)
+                        core.log(c3, 'system', 'bonus_entry_awarded', entry_id=cur.lastrowid, number=n, email=email)
+                    c3.commit()
+                    for eid in new_ids:
+                        e = c3.execute('SELECT * FROM entries WHERE id=?', (eid,)).fetchone()
+                        core.deliver_email(c3, e, camp)
+                        c3.commit()
+                        notice = core.staff_notice(c3, e, camp)
+                        if notice:
+                            core.send_staff_notice(connect, notice, eid)
+                finally:
+                    c3.close()
+            except Exception as e:  # noqa: BLE001
+                app.logger.warning('bonus entry not awarded for %s: %s', email, e)
 
         def entry_email_status(entry_id):
             with connect() as c2:
@@ -388,6 +432,7 @@ def create_app(db_path=None):
                 notice = core.ambassador_notice(c, ref_amb, rows, camp) if ref_amb and core.SITE_URL else None
                 if notice:
                     core.send_staff_notice(connect, notice, entry_id)
+                award_bonus(camp)
             return result(entry, camp)
         finally:
             c.close()
@@ -466,6 +511,8 @@ def create_app(db_path=None):
             for r in rows:
                 r['amount'] = r['amount_cents'] / 100
                 r['package_label'] = core.PACKAGE_LABELS.get(r['package'], 'Spin') if r['method'] != 'free' else 'Free'
+                if r['package'] == core.BONUS_PACKAGE:
+                    r['package_label'] = 'Bonus: buy 2 get 1 free'
                 if r['package'] in core.OFFLINE_PACKAGES and r['capture_id']:
                     r['package_label'] = r['capture_id']
                 last = c.execute('SELECT status FROM emails WHERE entry_id=? ORDER BY id DESC LIMIT 1', (r['id'],)).fetchone()
