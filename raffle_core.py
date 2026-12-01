@@ -2,7 +2,7 @@
 
 Payments: simulated, Stripe TEST mode, or Stripe LIVE mode. Live needs live keys AND RAFFLE_LIVE_PAYMENTS=1.
 """
-import copy, hashlib, hmac, html, json, os, re, secrets, smtplib, sqlite3, urllib.parse
+import copy, hashlib, hmac, html, json, os, re, secrets, smtplib, sqlite3, time, urllib.parse
 from datetime import datetime, timezone
 from email.message import EmailMessage
 from zoneinfo import ZoneInfo
@@ -86,6 +86,9 @@ DEFAULT_CAMPAIGN = {
     "sales_paused": False,
     # Buy 2 get 1 free: during this window (New York time) every 2 paid online entries earn a free bonus entry.
     "promo_start": "2026-12-01T09:30", "promo_end": "2026-12-02T10:00",
+    # Half-price second spin: right after a full-price spin, a 90-second offer to spin again and pay half the number.
+    # New York time; a blank end keeps it running until it is turned off.
+    "half_start": "2026-12-02T10:00", "half_end": "",
     "prizes_confirmed": True,
     "share_text": "The Golden Spin: win $300 at each of 10 of New York's best kosher restaurants, plus $1,500 in Uber rides. Enter from $1:",
     # ── legal & compliance (placeholders until verified; see legal.py) ──
@@ -123,7 +126,7 @@ DEFAULT_CAMPAIGN = {
 
 PUBLIC_CAMPAIGN_KEYS = ["org_name", "presents", "title", "subtitle", "headline", "intro", "tagline", "prize_title",
                         "prize_description", "dining_each", "prize_items", "progress_min", "prize_image", "reveal_image", "reveal_caption", "hero_images", "hero_source", "referral_enabled", "referral_threshold", "referral_reward", "referral_terms", "music_source", "music_autostart", "music_youtube", "music_title", "music_url", "restaurants", "transport", "winners", "drawing_date",
-                        "start_at", "end_at", "promo_start", "promo_end", "prizes_confirmed", "share_text",
+                        "start_at", "end_at", "promo_start", "promo_end", "half_start", "half_end", "prizes_confirmed", "share_text",
                         "org_legal_name", "org_nonprofit_status", "org_ein", "org_address", "org_email", "org_phone",
                         "campaign_purpose", "campaign_number", "rules_version", "free_entry_enabled", "min_age",
                         "eligible_regions", "entries_per_person", "prize_arv", "winner_info", "drawing_method"]
@@ -192,6 +195,9 @@ SCHEMA = [
     '''CREATE TABLE IF NOT EXISTS activity (
         id INTEGER PRIMARY KEY AUTOINCREMENT, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT,
         created TEXT DEFAULT CURRENT_TIMESTAMP)''',
+    '''CREATE TABLE IF NOT EXISTS half_offers (
+        token TEXT PRIMARY KEY, entry_id INTEGER NOT NULL, email TEXT NOT NULL, created REAL NOT NULL,
+        claimed_at REAL, used_request_id TEXT)''',
     '''CREATE TABLE IF NOT EXISTS drawings (
         id INTEGER PRIMARY KEY AUTOINCREMENT, commitment TEXT NOT NULL, seed TEXT NOT NULL, committed_at TEXT NOT NULL,
         public_entropy TEXT, drawn_at TEXT, eligible TEXT, eligible_hash TEXT, winners TEXT, algorithm TEXT)''',
@@ -625,7 +631,7 @@ def render_email(campaign, entry, link=None, group=None):
     if entry['status'] == 'free' and 'package' in entry.keys() and entry['package'] == BONUS_PACKAGE:
         amount = 'Free bonus entry (buy 2, get 1 free)'
     pkg = entry['package'] if 'package' in entry.keys() else 'spin'
-    if (pkg in PACKAGES or pkg in OFFLINE_PACKAGES) and entry['status'] != 'free':
+    if (pkg in PACKAGES or pkg in OFFLINE_PACKAGES or pkg == HALF_PACKAGE) and entry['status'] != 'free':
         amount += f" ({PACKAGE_LABELS[pkg]})"
     number = ' & #'.join(str(e['number']) for e in group)
     vals = _Safe(name=entry['name'], number=number, amount=amount,
@@ -1020,13 +1026,65 @@ EMAIL_RE = re.compile(r'[^\s@]+@[^\s@]+\.[^\s@]+')
 # Fixed-price options next to the spin. (entries, total price in cents); the spin itself is 'spin'.
 PACKAGES = {'chai': (1, 18000)}
 BONUS_PACKAGE = 'bonus'  # free entry earned with "buy 2 get 1 free"
-PACKAGE_LABELS = {'spin': 'Spin', 'chai': 'Fixed price $180', 'check': 'Check', 'cash': 'Cash'}
+HALF_PACKAGE = 'half'  # half-price spin offered right after a full-price spin
+HALF_OFFER_SECONDS = 90  # what the donor sees
+HALF_GRACE_SECONDS = 20  # slow connections
+HALF_CHECKOUT_SECONDS = 15 * 60  # time to finish the card form once they said yes
+PACKAGE_LABELS = {'half': 'Half price (50% off)', 'spin': 'Spin', 'chai': 'Fixed price $180', 'check': 'Check', 'cash': 'Cash'}
 OFFLINE_PACKAGES = ('check', 'cash')  # paid in person; recorded by staff, never charged or refunded through Stripe
 
 
 def package_of(value):
     v = str(value or 'spin').strip().lower()
-    return v if v in PACKAGES else 'spin'
+    return v if v in PACKAGES or v == HALF_PACKAGE else 'spin'
+
+
+def half_active(campaign, at=None):
+    """Is the half-price second-spin offer switched on right now?"""
+    try:
+        start = datetime.fromisoformat(campaign['half_start']).replace(tzinfo=TZ) if campaign.get('half_start') else None
+        end = datetime.fromisoformat(campaign['half_end']).replace(tzinfo=TZ) if campaign.get('half_end') else None
+    except (TypeError, ValueError):
+        return False
+    now = at or datetime.now(TZ)
+    return bool(start) and start <= now and (end is None or now < end)
+
+
+def half_amount(number, unit):
+    """Half the number's price, rounded down to whole dollars, at least $1."""
+    return max(100, (number * unit // 2) // 100 * 100)
+
+
+def half_auth_text(campaign, info):
+    return (f"I authorize {org_display(campaign)} to charge my payment method half of the randomly assigned donation amount "
+            f"(rounded down to the dollar), between $1 and {money(info['unit_price_cents'] * info['max_tickets'] // 2)}.")
+
+
+def new_half_offer(c, entry):
+    token = secrets.token_urlsafe(18)
+    c.execute('INSERT INTO half_offers(token,entry_id,email,created) VALUES(?,?,?,?)',
+              (token, entry['id'], entry['email'].strip().lower(), time.time()))
+    return token
+
+
+def half_offer_problem(c, token, email, stage, rid=None):
+    """None if this half-price offer can be used now. stage 'claim' = opening the card form, 'spin' = the spin itself."""
+    o = c.execute('SELECT * FROM half_offers WHERE token=?', (str(token or '')[:64],)).fetchone()
+    if not o or o['email'] != email.strip().lower():
+        return 'This half-price offer is not available.'
+    if o['used_request_id'] and o['used_request_id'] != rid:
+        return 'This half-price offer has already been used.'
+    now = time.time()
+    fresh = now < o['created'] + HALF_OFFER_SECONDS + HALF_GRACE_SECONDS
+    if stage == 'claim':
+        if not (fresh or o['claimed_at']):
+            return 'Sorry, the half-price offer has expired.'
+        if not o['claimed_at']:
+            c.execute('UPDATE half_offers SET claimed_at=? WHERE token=?', (now, o['token']))
+        return None
+    if fresh or (o['claimed_at'] and now < o['claimed_at'] + HALF_CHECKOUT_SECONDS):
+        return None
+    return 'Sorry, the half-price offer has expired.'
 
 
 def package_auth_text(campaign, package):
@@ -1048,7 +1106,7 @@ def validate_campaign(data, current):
     """Merge admin edits into the campaign config with type checks."""
     out = copy.deepcopy(current)
     text_keys = ['org_name', 'presents', 'title', 'subtitle', 'headline', 'intro', 'tagline', 'prize_title',
-                 'prize_description', 'dining_each', 'prize_image', 'reveal_image', 'reveal_caption', 'drawing_date', 'start_at', 'end_at', 'promo_start', 'promo_end', 'share_text',
+                 'prize_description', 'dining_each', 'prize_image', 'reveal_image', 'reveal_caption', 'drawing_date', 'start_at', 'end_at', 'promo_start', 'promo_end', 'half_start', 'half_end', 'share_text',
                  'email_subject', 'email_body']
     for k in text_keys:
         if k in data:

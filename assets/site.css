@@ -498,3 +498,21 @@ mark.ph{background:rgba(255,181,71,.14);color:#ffc976;border:1px dashed rgba(255
 .pp-clock b{font:600 26px/1 var(--sans);color:#f6d891;font-variant-numeric:tabular-nums}
 .pp-go{width:100%}
 .pp-later{display:block;margin:12px auto 0}
+
+/* half-price second spin */
+.r-half{margin:14px auto 0;max-width:32em;padding:18px 18px 14px;border:2px solid #ff9d4d;border-radius:18px;text-align:center;
+  background:radial-gradient(120% 90% at 50% 0%,rgba(255,140,60,.25),rgba(20,12,8,.9) 70%);box-shadow:0 0 40px -12px rgba(255,140,60,.6)}
+.r-half[hidden]{display:none}
+.rh-k{margin:0;font:700 12px/1 var(--sans);letter-spacing:.2em;text-transform:uppercase;color:#ffb37a}
+.rh-k b{font-size:16px;letter-spacing:.04em;color:#fff;font-variant-numeric:tabular-nums}
+.rh-h{margin:8px 0 6px;font:600 clamp(30px,7vw,40px)/1.05 var(--serif);color:#fff6e3}
+.rh-h em{font-style:italic;color:#ffb37a}
+.rh-p{margin:0 0 12px;font:500 15px/1.5 var(--sans);color:#f1e6d6}
+.rh-p b{color:#ffd29e}
+.rh-bar{height:6px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden;margin:0 0 14px}
+.rh-bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#ff7a2f,#ffc36b);border-radius:99px;transition:width .25s linear}
+.r-half.urgent .rh-bar i{background:#ff5a3c}
+.r-half.urgent .rh-k b{color:#ff8a6b}
+.rh-go{width:100%}
+.rh-note{margin:10px 0 0;font:500 12px/1.4 var(--sans);color:#b9ab95}
+.r-half-gone{margin:12px 0 0;font:500 13px/1.4 var(--sans);color:#a79f8f}

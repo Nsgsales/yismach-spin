@@ -231,7 +231,9 @@
         <label>Entries open<input type="datetime-local" data-k="start_at"></label>
         <label>Entries close<input type="datetime-local" data-k="end_at"></label>
         <label>Buy 2 get 1 free: starts<input type="datetime-local" data-k="promo_start"><p class="help">Every 2 paid online entries in this window earn a free bonus entry. Clear both to turn it off.</p></label>
-        <label>Buy 2 get 1 free: ends<input type="datetime-local" data-k="promo_end"></label></div>
+        <label>Buy 2 get 1 free: ends<input type="datetime-local" data-k="promo_end"></label>
+        <label>Half-price 2nd spin: starts<input type="datetime-local" data-k="half_start"><p class="help">Right after a full-price spin, the donor gets 90 seconds to spin again and pay half their number. Clear the start to turn it off.</p></label>
+        <label>Half-price 2nd spin: ends<input type="datetime-local" data-k="half_end"><p class="help">Leave blank to keep it running.</p></label></div>
         <p class="help" id="grossHelp"></p>
         <label class="check" style="margin-top:10px"><input type="checkbox" data-k="sales_paused"> Pause entries</label></fieldset>
       <fieldset><legend>Organization &amp; legal information</legend>

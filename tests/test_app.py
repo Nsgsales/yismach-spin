@@ -19,6 +19,7 @@ def no_promo(monkeypatch):
     # the dated buy-2-get-1 default would make results depend on the day the tests run
     monkeypatch.setitem(core.DEFAULT_CAMPAIGN, 'promo_start', '')
     monkeypatch.setitem(core.DEFAULT_CAMPAIGN, 'promo_end', '')
+    monkeypatch.setitem(core.DEFAULT_CAMPAIGN, 'half_start', '')
 
 
 @pytest.fixture
@@ -911,3 +912,40 @@ def test_buy_two_get_one_free(client, admin):
     admin.put('/api/admin/campaign', json={'promo_start': '', 'promo_end': ''}, headers=ADMIN)
     spin(client, email='b@example.com'); r = spin(client, email='b@example.com')
     assert r.json['bonus'] == [] and r.json['promo']['active'] is False
+
+
+def test_half_price_second_spin(client, admin, monkeypatch):
+    assert spin(client, email='h@example.com').json['half_offer'] is None  # off by default
+    admin.put('/api/admin/campaign', json={'half_start': '2020-01-01T00:00', 'half_end': ''}, headers=ADMIN)
+    assert client.get('/api/campaign').json['campaign']['half_active'] is True
+    r1 = spin(client, email='h@example.com').json
+    o = r1['half_offer']
+    assert o and o['seconds'] == 90
+    # someone else can't use it, and it doesn't work without the token
+    assert spin(client, email='x@example.com', package='half', half_offer=o['token']).status_code == 409
+    assert spin(client, email='h@example.com', package='half').status_code == 409
+    r2 = spin(client, email='H@example.com', package='half', half_offer=o['token'])
+    assert r2.status_code == 200, r2.json
+    d = r2.json
+    assert d['package'] == 'half' and d['amount'] == max(1, d['number'] // 2)
+    assert d['half_offer'] is None  # a half-price spin doesn't earn another one
+    assert spin(client, email='h@example.com', package='half', half_offer=o['token']).status_code == 409  # one use
+    e = [x for x in admin.get('/api/admin').json['entries'] if x['number'] == d['number']][0]
+    assert e['package_label'] == 'Half price (50% off)' and e['status'] == 'paid'
+    # $180 flat buyers don't get the offer
+    assert spin(client, email='c@example.com', package='chai').json['half_offer'] is None
+    # expires after 90 seconds (+ grace) unless they already opened the card form
+    o2 = spin(client, email='h@example.com').json['half_offer']
+    real = core.time.time
+    monkeypatch.setattr(core.time, 'time', lambda: real() + 200)
+    r = spin(client, email='h@example.com', package='half', half_offer=o2['token'])
+    assert r.status_code == 409 and 'expired' in r.json['error']
+    monkeypatch.setattr(core.time, 'time', real)
+    # turned off: no offer
+    admin.put('/api/admin/campaign', json={'half_start': ''}, headers=ADMIN)
+    assert spin(client, email='h@example.com').json['half_offer'] is None
+
+
+def test_half_amount_rounding():
+    assert core.half_amount(118, 100) == 5900 and core.half_amount(117, 100) == 5800
+    assert core.half_amount(1, 100) == 100 and core.half_amount(360, 100) == 18000

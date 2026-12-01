@@ -141,7 +141,14 @@ def create_app(db_path=None):
                 return jsonify(error=err), 409
         if not info['sales_open']:
             return jsonify(error=info['sales_message']), 409
-        if pkg == 'spin':
+        if pkg == core.HALF_PACKAGE:
+            with connect() as c:
+                err = core.half_offer_problem(c, d.get('half_offer'), email, 'claim')
+            if err:
+                return jsonify(error=err, half_expired=True), 409
+            max_auth = info['unit_price_cents'] * info['max_tickets'] // 2
+            desc = f"{camp['title']} half-price entry (hold up to {core.money(max_auth)})"
+        elif pkg == 'spin':
             max_auth = info['unit_price_cents'] * info['max_tickets']
             desc = f"{camp['title']} entry (hold up to {core.money(max_auth)})"
         else:
@@ -167,6 +174,7 @@ def create_app(db_path=None):
             w = core.promo_window(camp)
             data['promo_active'] = bool(w)
             data['promo_ends_at'] = w[1].replace(' ', 'T') + 'Z' if w else None
+            data['half_active'] = core.half_active(camp)
             return jsonify(campaign=data, status=public_status(c))
 
     # ─────────────── share-and-earn links ───────────────
@@ -256,6 +264,9 @@ def create_app(db_path=None):
         ref = str(d.get('ref') or '').strip().lower()[:40]
         pkg = core.package_of(d.get('package'))
         count, fixed_total = core.PACKAGES.get(pkg, (1, None))
+        half = pkg == core.HALF_PACKAGE
+        half_token = str(d.get('half_offer') or '')
+        offer = {}
 
         def my_link(camp):
             if not camp.get('referral_enabled'):
@@ -283,7 +294,8 @@ def create_app(db_path=None):
                            confirmation=', '.join(core.confirmation_code(e['number']) for e in group), authorization_id=entry['authorization_id'],
                            payment_status=entry['status'], payment_mode=core.PAYMENT_MODE, simulated=not is_stripe, processor=gateway.name,
                            email_status=entry_email_status(entry['id']), title=camp['title'],
-                           bonus=bonus, promo=dict(active=promo, one_more=promo and paid_today % 2 == 1))
+                           bonus=bonus, promo=dict(active=promo, one_more=promo and paid_today % 2 == 1),
+                           half_offer=offer or None, full_number_amount=core.money(entry['number'] * int(camp['unit_price_cents'])))
 
         def award_bonus(camp):
             """Buy 2 get 1 free: add the free bonus entries this person has earned. Never blocks the paid entry."""
@@ -338,6 +350,8 @@ def create_app(db_path=None):
                 return result(prior, camp)
             info = core.summary(c)
             problem = package_problem(c, camp, info, email, pkg) if info['sales_open'] else None
+            if half and not problem and info['sales_open']:
+                problem = core.half_offer_problem(c, half_token, email, 'spin', rid)
             if problem:
                 info = dict(info, sales_open=False, sales_message=problem)
             if not info['sales_open']:
@@ -349,7 +363,7 @@ def create_app(db_path=None):
                     c.commit()
                 return jsonify(error=info['sales_message']), 409
             m, unit = info['max_tickets'], info['unit_price_cents']
-            max_auth = fixed_total if fixed_total else unit * m
+            max_auth = fixed_total if fixed_total else unit * m // 2 if half else unit * m
 
             # 1. Authorize the maximum possible amount before a number is assigned.
             ok, auth_id, msg = gateway.authorize(max_auth, email, payment_intent_id=d.get('payment_intent'), request_id=rid)
@@ -385,6 +399,16 @@ def create_app(db_path=None):
                 amounts = [fixed_total // count] * count
                 amounts[0] += fixed_total - sum(amounts)
                 consent = core.package_auth_text(camp, pkg)
+            elif half:
+                amounts = [core.half_amount(n, unit)]
+                consent = core.half_auth_text(camp, info)
+                used = c.execute('UPDATE half_offers SET used_request_id=? WHERE token=? AND used_request_id IS NULL', (rid, half_token))
+                if not used.rowcount:  # someone already used this offer in a parallel request
+                    c.rollback()
+                    ok_v, ref, vmsg = gateway.void(auth_id)
+                    core.record_txn(c, 'void', max_auth, ok_v, ref, vmsg + ' (half-price offer already used)', request_id=rid)
+                    c.commit()
+                    return jsonify(error='This half-price offer has already been used.'), 409
             else:
                 amounts = [n * unit]
                 consent = core.auth_text(camp, info)
@@ -435,6 +459,9 @@ def create_app(db_path=None):
                 if notice:
                     core.send_staff_notice(connect, notice, entry_id)
                 award_bonus(camp)
+                if pkg == 'spin' and core.half_active(camp) and core.summary(c)['remaining'] > 0:
+                    offer.update(token=core.new_half_offer(c, entry), seconds=core.HALF_OFFER_SECONDS)
+                    c.commit()
             return result(entry, camp)
         finally:
             c.close()

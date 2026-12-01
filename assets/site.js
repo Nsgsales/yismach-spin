@@ -10,12 +10,21 @@ const LETTERS = ['נ', 'ג', 'ה', 'ש'];
 const state = { max: 360, unit: 100, remaining: null, open: true, closedMsg: '', busy: false, requestId: newId(), campaign: null, processor: 'simulated' };
 
 const PKGS = { chai: { n: 1, total: 180, label: 'Fixed price · $180' } };
-const pkgNow = () => { const r = document.querySelector('input[name="pkg"]:checked'); return r && PKGS[r.value] ? r.value : 'spin'; };
+const pkgNow = () => { if (state.half) return 'half'; const r = document.querySelector('input[name="pkg"]:checked'); return r && PKGS[r.value] ? r.value : 'spin'; };
 const spinTexts = {};
 function applyPkg() {
   const p = pkgNow(), f = PKGS[p];
   for (const id of ['authLede', 'authBox', 'authText']) if (!(id in spinTexts)) spinTexts[id] = $(id).innerHTML;
   const go = $('go').querySelector('span'); if (!('go' in spinTexts)) spinTexts.go = go.textContent;
+  $('back').hidden = !!state.half;
+  if (p === 'half') {
+    const hmax = money(Math.floor(state.unit * state.max / 2));
+    $('authLede').innerHTML = `Spin again at <b>50% off</b>: you pay <b>half</b> the number you land on. Your card is authorized for up to <b>${hmax}</b>; you’re charged only half your number.`;
+    $('authBox').innerHTML = `<div><span>Possible donation</span><strong>$1 – ${hmax}</strong></div><div><span>You’re charged</span><strong>Half your number</strong></div>`;
+    $('authText').textContent = `I authorize a charge of half the randomly assigned number (rounded down to the dollar), between $1 and ${hmax}.`;
+    go.textContent = 'Spin at 50% off';
+    return;
+  }
   if (!f) { for (const id of ['authLede', 'authBox', 'authText']) $(id).innerHTML = spinTexts[id]; go.textContent = spinTexts.go; return; }
   const what = f.n === 1 ? 'one entry' : `${f.n} entries`;
   $('authLede').innerHTML = `Your card is charged <b>$${f.total}</b> for ${what}. The dreidel still spins to give you ${f.n === 1 ? 'a random number' : 'two random numbers'}.`;
@@ -677,6 +686,7 @@ function openCheckout() {
 }
 function closeCheckout(restore = true) {
   if (sheet.hidden) return;
+  if (restore && state.half) endHalf();
   const done = () => { sheet.hidden = true; document.body.style.overflow = ''; if (restore && lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true }); updateBar(); };
   if (gsap) gsap.to(panel, { y: 30, opacity: 0, duration: 0.22, ease: 'power2.in', onComplete: done }); else done();
 }
@@ -715,7 +725,7 @@ async function preparePayment() {
   const box = $('payEl'); box.hidden = false; box.innerHTML = '<p class="pay-loading">Loading secure card form…</p>';
   const rid = state.requestId;
   const [StripeCtor, r] = await Promise.all([loadStripe(), fetch('/api/payment-intent', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: $('name').value.trim(), email: $('email').value.trim(), request_id: rid, package: pkgNow() }) })]);
+    body: JSON.stringify({ name: $('name').value.trim(), email: $('email').value.trim(), request_id: rid, package: pkgNow(), half_offer: state.half || undefined }) })]);
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error || 'Could not start the card authorization.');
   const stripe = StripeCtor(d.publishable_key);
@@ -756,7 +766,7 @@ $('checkout').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!$('consent').checked) { $('error').textContent = 'Please confirm the payment authorization to spin.'; return; }
   if (!$('consentRules').checked) { $('error').textContent = 'Please confirm your eligibility and agree to the Official Rules.'; return; }
-  const payload = { name: $('name').value.trim(), email: $('email').value.trim(), phone: $('phone').value.trim(), consent: true, consent_rules: true, marketing: $('marketing').checked, ref: referral.code, request_id: state.requestId, package: pkgNow() };
+  const payload = { name: $('name').value.trim(), email: $('email').value.trim(), phone: $('phone').value.trim(), consent: true, consent_rules: true, marketing: $('marketing').checked, ref: referral.code, request_id: state.requestId, package: pkgNow(), half_offer: state.half || undefined };
   const go = $('go'), label = go.querySelector('span'), txt = label.textContent;
   try {
     go.disabled = true; if (state.processor.startsWith('stripe')) label.textContent = 'Authorizing card…';
@@ -792,6 +802,7 @@ async function runSpin(payload) {
   await d3.land(data.number);
   counter.lock(data.number);
   await sleep(reduced ? 200 : 900);
+  if (state.half) endHalf();
   reveal(data);
   state.requestId = newId(); state.busy = false; refreshStatus();
 }
@@ -816,6 +827,11 @@ function reveal(d) {
   rb.hidden = !(bonus.length || (d.promo && d.promo.one_more));
   rb.innerHTML = bonus.length ? `🎁 <b>Bonus!</b> Buy 2, get 1 free: you also got entry <b>#${bonus.join(' & #')}</b>, free. It’s in your email too.`
     : '🎁 <b>Spin once more</b> and get a 3rd entry <b>FREE</b>!';
+  if (d.package === 'half') {
+    rb.hidden = false;
+    rb.innerHTML = `🔥 <b>50% off!</b> You landed on <b>#${d.number}</b> and paid just <b>${d.amount_display}</b> instead of ${d.full_number_amount}.`;
+  }
+  showHalfOffer(d.half_offer);
   const c = state.campaign || {};
   const myLink = d.my_link ? d.my_link.link : `${location.origin}/`;
   $('share').href = 'https://wa.me/?text=' + encodeURIComponent(`${c.share_text || 'Spin the dreidel and win a year of date nights:'} ${myLink}`);
@@ -835,7 +851,39 @@ function reveal(d) {
   tl.to(amt, { v: cents, duration: 0.9, ease: 'power2.out', onUpdate: () => { $('rAmount').textContent = money(Math.round(amt.v / 100) * 100); }, onComplete: () => { $('rAmount').textContent = d.amount_display; } }, '<0.1');
   tl.from('.r-status, .r-meta > div, .r-actions > *', { opacity: 0, y: 12, stagger: 0.06, duration: 0.4 }, '<');
 }
+/* half-price second spin: 90 seconds to decide, gone if they leave the screen */
+let halfTimer = null;
+function stopHalfTimer() { clearInterval(halfTimer); halfTimer = null; }
+function endHalf() { state.half = null; payment = null; state.requestId = newId(); $('payEl').innerHTML = ''; applyPkg(); }
+function showHalfOffer(o) {
+  stopHalfTimer(); $('rHalfGone').hidden = true;
+  const box = $('rHalf'); box.hidden = !o; box.dataset.token = o ? o.token : '';
+  if (!o) return;
+  const end = Date.now() + o.seconds * 1000;
+  const tick = () => {
+    const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+    $('rhClock').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    $('rhBar').style.width = `${(left / o.seconds) * 100}%`;
+    box.classList.toggle('urgent', left <= 15);
+    if (!left) { stopHalfTimer(); box.hidden = true; box.dataset.token = ''; $('rHalfGone').hidden = false; }
+  };
+  tick(); halfTimer = setInterval(tick, 250);
+  if (gsap && !reduced) gsap.fromTo(box, { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1, duration: 0.6, ease: 'back.out(1.8)', delay: 0.8 });
+  setTimeout(() => { if (!box.hidden) box.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' }); }, 2200);
+}
+$('rhGo').addEventListener('click', () => {
+  const token = $('rHalf').dataset.token; if (!token) return;
+  stopHalfTimer();
+  closeReveal(() => {
+    state.half = token; state.requestId = newId(); payment = null; $('payEl').innerHTML = '';
+    $('consent').checked = false; $('consentRules').checked = false;
+    openCheckout(); applyPkg(); showStep(2); $('error').textContent = '';
+    preparePayment().catch(err => { $('payEl').innerHTML = ''; $('error').textContent = err.message || 'Could not load the secure card form.'; });
+  });
+});
+
 function closeReveal(then) {
+  stopHalfTimer(); $('rHalf').hidden = true; $('rHalf').dataset.token = '';
   const layer = $('reveal');
   const done = () => { layer.hidden = true; document.body.style.overflow = ''; counter.hide(); dreidel && dreidel.idle(); setHint(state.open ? IDLE_HINT : state.closedMsg); updateBar(); then && then(); };
   if (gsap && !reduced) gsap.to('.reveal-card', { opacity: 0, y: -20, duration: 0.3, onComplete: done }); else done();
