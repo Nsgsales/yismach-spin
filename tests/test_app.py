@@ -20,6 +20,8 @@ def no_promo(monkeypatch):
     monkeypatch.setitem(core.DEFAULT_CAMPAIGN, 'promo_start', '')
     monkeypatch.setitem(core.DEFAULT_CAMPAIGN, 'promo_end', '')
     monkeypatch.setitem(core.DEFAULT_CAMPAIGN, 'half_start', '')
+    monkeypatch.setitem(core.DEFAULT_CAMPAIGN, 'blitz_start', '')
+    monkeypatch.setitem(core.DEFAULT_CAMPAIGN, 'blitz_end', '')
 
 
 @pytest.fixture
@@ -1006,3 +1008,32 @@ def test_stripe_saves_card_and_charges_it_again():
             raise core.StripeError('restricted key')
         return {'id': 'pi_3', 'client_secret': 's'}
     assert core.StripeGateway('sk_test_x', 'pk_test_x', http=bad).create_intent(100, 'z' * 20, 'a@b.co', 'x', save_card=True) == ('pi_3', 's')
+
+
+def test_half_price_blitz_stacks_with_buy_two(client, admin):
+    from datetime import datetime, timedelta
+    now = datetime.now(core.TZ)
+    win = {'start': (now - timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M'), 'end': (now + timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M')}
+    assert client.get('/api/status').json['blitz_active'] is False
+    admin.put('/api/admin/campaign', json={'blitz_start': win['start'], 'blitz_end': win['end'],
+                                           'promo_start': win['start'], 'promo_end': win['end']}, headers=ADMIN)
+    assert client.get('/api/status').json['blitz_active'] is True
+    assert client.get('/api/campaign').json['campaign']['blitz_active'] is True
+    r1 = spin(client, email='z@example.com').json
+    assert r1['blitz'] and r1['amount'] == max(1, r1['number'] // 2) and r1['promo']['one_more']
+    r2 = spin(client, email='z@example.com').json
+    assert r2['blitz'] and len(r2['bonus']) == 1  # 2 half-price spins still earn the free 3rd
+    c = spin(client, email='y@example.com', package='chai').json
+    assert c['amount'] == 180 and not c['blitz']  # flat $180 is unchanged
+    admin.put('/api/admin/campaign', json={'blitz_start': '', 'blitz_end': ''}, headers=ADMIN)
+    r3 = spin(client, email='w@example.com').json
+    assert not r3['blitz'] and r3['amount'] == r3['number']
+
+
+def test_contacts_for_whatsapp(client, admin):
+    spin(client, email='p1@example.com', phone='(718) 555-0101')
+    spin(client, email='p1@example.com', phone='718-555-0101')
+    client.post('/api/ambassadors', json={'name': 'Sharer Sam', 'email': 's@example.com', 'phone': '516 555 0199'})
+    cs = admin.get('/api/admin/contacts').json['contacts']
+    by = {x['wa']: x for x in cs}
+    assert by['17185550101']['tickets'] == 2 and len([x for x in cs if x['wa'] == '17185550101']) == 1

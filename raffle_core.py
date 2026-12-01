@@ -89,6 +89,8 @@ DEFAULT_CAMPAIGN = {
     # Half-price second spin: right after a full-price spin, a 90-second offer to spin again and pay half the number.
     # New York time; a blank end keeps it running until it is turned off.
     "half_start": "2026-12-02T10:00", "half_end": "",
+    # Half-price blitz: every spin costs half its number during this window (New York time).
+    "blitz_start": "2026-12-01T19:00", "blitz_end": "2026-12-01T22:00",
     "prizes_confirmed": True,
     "share_text": "The Golden Spin: win $300 at each of 10 of New York's best kosher restaurants, plus $1,500 in Uber rides. Enter from $1:",
     # ── legal & compliance (placeholders until verified; see legal.py) ──
@@ -126,7 +128,7 @@ DEFAULT_CAMPAIGN = {
 
 PUBLIC_CAMPAIGN_KEYS = ["org_name", "presents", "title", "subtitle", "headline", "intro", "tagline", "prize_title",
                         "prize_description", "dining_each", "prize_items", "progress_min", "prize_image", "reveal_image", "reveal_caption", "hero_images", "hero_source", "referral_enabled", "referral_threshold", "referral_reward", "referral_terms", "music_source", "music_autostart", "music_youtube", "music_title", "music_url", "restaurants", "transport", "winners", "drawing_date",
-                        "start_at", "end_at", "promo_start", "promo_end", "half_start", "half_end", "prizes_confirmed", "share_text",
+                        "start_at", "end_at", "promo_start", "promo_end", "half_start", "half_end", "blitz_start", "blitz_end", "prizes_confirmed", "share_text",
                         "org_legal_name", "org_nonprofit_status", "org_ein", "org_address", "org_email", "org_phone",
                         "campaign_purpose", "campaign_number", "rules_version", "free_entry_enabled", "min_age",
                         "eligible_regions", "entries_per_person", "prize_arv", "winner_info", "drawing_method"]
@@ -727,10 +729,10 @@ def smtp_send(to, subject, text, html_body=None):
         return 'failed', str(e)[:300], None
 
 
-def promo_window(campaign, at=None):
-    """(start, end) in UTC text if the buy-2-get-1-free promotion is running now, else None."""
+def promo_window(campaign, at=None, keys=('promo_start', 'promo_end')):
+    """(start, end) in UTC text if the buy-2-get-1-free promotion (or another dated window) is running now, else None."""
     try:
-        start, end = (datetime.fromisoformat(campaign[k]).replace(tzinfo=TZ) for k in ('promo_start', 'promo_end'))
+        start, end = (datetime.fromisoformat(campaign[k]).replace(tzinfo=TZ) for k in keys)
     except (KeyError, TypeError, ValueError):
         return None
     now = at or datetime.now(TZ)
@@ -738,6 +740,22 @@ def promo_window(campaign, at=None):
         return None
     utc = lambda d: d.astimezone(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
     return utc(start), utc(end)
+
+
+BLITZ_KEYS = ('blitz_start', 'blitz_end')
+BLITZ_GRACE_SECONDS = 15 * 60  # someone who opened the card form just before the end still pays half
+
+
+def blitz_window(campaign, at=None):
+    return promo_window(campaign, at, BLITZ_KEYS)
+
+
+def blitz_recently_ended(campaign):
+    try:
+        end = datetime.fromisoformat(campaign['blitz_end']).replace(tzinfo=TZ)
+    except (KeyError, TypeError, ValueError):
+        return False
+    return 0 <= (datetime.now(TZ) - end).total_seconds() < BLITZ_GRACE_SECONDS
 
 
 def promo_paid(c, campaign, email):
@@ -833,11 +851,30 @@ def blast_recipients(c, bid):
     """Everyone with an active entry who hasn't received this announcement: [(email, name, phone)]."""
     sent = set(json.loads((c.execute('SELECT value FROM settings WHERE key=?', (bid,)).fetchone() or ['[]'])[0]))
     people = {}
-    for r in c.execute("SELECT email, name, phone FROM entries WHERE status IN ('paid','free') AND email!='' ORDER BY id"):
+    rows = list(c.execute("SELECT email, name, phone FROM entries WHERE status IN ('paid','free') AND email!='' ORDER BY id"))
+    rows += list(c.execute("SELECT email, name, phone FROM ambassadors WHERE email!='' ORDER BY id"))
+    for r in rows:
         k = r['email'].strip().lower()
         if k not in sent and k not in people:
             people[k] = (r['email'], r['name'], r['phone'] or '')
     return list(people.values())
+
+
+def contacts(c):
+    """Everyone with a phone number (buyers and sharers), one row per number: [{name, phone, email, tickets}]."""
+    out = {}
+    rows = list(c.execute("SELECT name, phone, email FROM entries WHERE status IN ('paid','free') AND phone!='' ORDER BY id"))
+    rows += list(c.execute("SELECT name, phone, email FROM ambassadors WHERE phone!='' ORDER BY id"))
+    for r in rows:
+        digits = re.sub(r'\D', '', r['phone'] or '')
+        if len(digits) == 10:
+            digits = '1' + digits
+        if len(digits) < 11 or digits in out:
+            continue
+        out[digits] = dict(name=r['name'], phone=r['phone'], wa=digits, email=r['email'])
+    for d in out.values():
+        d['tickets'] = c.execute("SELECT COUNT(*) FROM entries WHERE status='paid' AND lower(email)=lower(?)", (d['email'],)).fetchone()[0]
+    return list(out.values())
 
 
 def send_blast_email(c, campaign, subject, message, email, name, phone, bid=None):
@@ -1152,7 +1189,7 @@ def validate_campaign(data, current):
     """Merge admin edits into the campaign config with type checks."""
     out = copy.deepcopy(current)
     text_keys = ['org_name', 'presents', 'title', 'subtitle', 'headline', 'intro', 'tagline', 'prize_title',
-                 'prize_description', 'dining_each', 'prize_image', 'reveal_image', 'reveal_caption', 'drawing_date', 'start_at', 'end_at', 'promo_start', 'promo_end', 'half_start', 'half_end', 'share_text',
+                 'prize_description', 'dining_each', 'prize_image', 'reveal_image', 'reveal_caption', 'drawing_date', 'start_at', 'end_at', 'promo_start', 'promo_end', 'half_start', 'half_end', 'blitz_start', 'blitz_end', 'share_text',
                  'email_subject', 'email_body']
     for k in text_keys:
         if k in data:

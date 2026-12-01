@@ -149,6 +149,11 @@
       <div class="card" id="shareCard"><h3>Email everyone their share link</h3>
         <p class="muted small" style="margin-top:0">New entries now get their personal link and a WhatsApp button in the confirmation email. This sends a short email with their link to everyone who entered before that. Each person gets it only once, so it’s safe to press again later.</p>
         <div class="row"><span class="muted small" id="shareCount"></span><button class="btn primary" id="shareGo">Send share links</button></div></div>
+      <div class="card" id="waCard"><h3>WhatsApp or text everyone</h3>
+        <p class="muted small" style="margin-top:0">Everyone who bought or signed up to share, one row per phone number. Each button opens the message already written to that person, from your own phone. Tick them off as you go (saved on this device). On a computer, WhatsApp opens WhatsApp Web; the Text button works best from a phone.</p>
+        <label class="small">Message ({first} = their first name)<textarea id="waMsg" rows="6" style="width:100%"></textarea></label>
+        <div class="row" style="margin:8px 0"><span class="muted small" id="waCount"></span><button class="btn sm" id="waReset">Clear ticks</button></div>
+        <div class="table-wrap" style="max-height:60vh;overflow:auto"><table><tbody id="waRows"></tbody></table></div></div>
       <div class="card" id="sumCard"><h3>Tell sharers who entered through their link</h3>
         <p class="muted small" style="margin-top:0">New sales through a link now email the link owner right away. This sends a one-time catch-up email to everyone who already had sales through their link, listing each buyer’s name and amount so they can thank them. Each person gets it once.</p>
         <div class="row"><span class="muted small" id="sumCount"></span><button class="btn primary" id="sumGo">Send catch-up emails</button></div></div>

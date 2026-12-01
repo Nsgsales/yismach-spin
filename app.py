@@ -105,6 +105,9 @@ def create_app(db_path=None):
         s = core.summary(c)
         s['processor'] = gateway.name
         s['stripe_publishable_key'] = gateway.publishable_key
+        bw = core.blitz_window(core.get_campaign(c))
+        s['blitz_active'] = bool(bw)
+        s['blitz_ends_at'] = bw[1].replace(' ', 'T') + 'Z' if bw else None
         return s
 
     @app.get('/api/status')
@@ -148,6 +151,9 @@ def create_app(db_path=None):
                 return jsonify(error=err, half_expired=True), 409
             max_auth = info['unit_price_cents'] * info['max_tickets'] // 2
             desc = f"{camp['title']} half-price entry (hold up to {core.money(max_auth)})"
+        elif pkg == 'spin' and core.blitz_window(camp):
+            max_auth = info['unit_price_cents'] * info['max_tickets'] // 2
+            desc = f"{camp['title']} half-price blitz entry (hold up to {core.money(max_auth)})"
         elif pkg == 'spin':
             max_auth = info['unit_price_cents'] * info['max_tickets']
             desc = f"{camp['title']} entry (hold up to {core.money(max_auth)})"
@@ -175,6 +181,9 @@ def create_app(db_path=None):
             data['promo_active'] = bool(w)
             data['promo_ends_at'] = w[1].replace(' ', 'T') + 'Z' if w else None
             data['half_active'] = core.half_active(camp)
+            bw = core.blitz_window(camp)
+            data['blitz_active'] = bool(bw)
+            data['blitz_ends_at'] = bw[1].replace(' ', 'T') + 'Z' if bw else None
             return jsonify(campaign=data, status=public_status(c))
 
     # ─────────────── share-and-earn links ───────────────
@@ -297,7 +306,8 @@ def create_app(db_path=None):
                            payment_status=entry['status'], payment_mode=core.PAYMENT_MODE, simulated=not is_stripe, processor=gateway.name,
                            email_status=entry_email_status(entry['id']), title=camp['title'],
                            bonus=bonus, promo=dict(active=promo, one_more=promo and paid_today % 2 == 1),
-                           half_offer=offer or None, full_number_amount=core.money(entry['number'] * int(camp['unit_price_cents'])))
+                           half_offer=offer or None, blitz=entry['package'] == 'spin' and entry['amount_cents'] < entry['number'] * int(camp['unit_price_cents']),
+                           full_number_amount=core.money(entry['number'] * int(camp['unit_price_cents'])))
 
         def award_bonus(camp):
             """Buy 2 get 1 free: add the free bonus entries this person has earned. Never blocks the paid entry."""
@@ -370,7 +380,8 @@ def create_app(db_path=None):
                     c.commit()
                 return jsonify(error=info['sales_message']), 409
             m, unit = info['max_tickets'], info['unit_price_cents']
-            max_auth = fixed_total if fixed_total else unit * m // 2 if half else unit * m
+            blitz = pkg == 'spin' and bool(core.blitz_window(camp) or (d.get('blitz') is True and core.blitz_recently_ended(camp)))
+            max_auth = fixed_total if fixed_total else unit * m // 2 if (half or blitz) else unit * m
 
             # 1. Authorize the maximum possible amount before a number is assigned.
             #    (One-tap half-price spin: nothing is held; the saved card is charged once the number is known.)
@@ -410,6 +421,9 @@ def create_app(db_path=None):
                 amounts = [fixed_total // count] * count
                 amounts[0] += fixed_total - sum(amounts)
                 consent = core.package_auth_text(camp, pkg)
+            elif blitz:
+                amounts = [core.half_amount(n, unit)]
+                consent = core.half_auth_text(camp, info) + ' (half-price blitz)'
             elif half:
                 amounts = [core.half_amount(n, unit)]
                 consent = core.half_auth_text(camp, info)
@@ -1117,6 +1131,11 @@ def create_app(db_path=None):
         return jsonify(ok=True, sold=sold, message=f"{a['name']} now has {sold} ticket{'s' if sold != 1 else ''}.")
 
     summary_job = {'running': False, 'sent': 0, 'failed': 0, 'total': 0}
+
+    @app.get('/api/admin/contacts')
+    def admin_contacts():
+        with connect() as c:
+            return jsonify(contacts=core.contacts(c))
 
     @app.get('/api/admin/ambassador-summaries')
     def summaries_status():

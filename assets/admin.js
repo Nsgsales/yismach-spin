@@ -337,7 +337,7 @@
   /* ambassadors (share-and-earn links) */
   const REWARD = { none: '—', earned: 'Reward due', fulfilled: 'Reward given' };
   async function loadAmb() {
-    const d = await api('/api/admin/ambassadors'); S.amb = d; loadShare(); blastStatus(); loadSum();
+    const d = await api('/api/admin/ambassadors'); S.amb = d; loadShare(); blastStatus(); loadSum(); loadWa();
     $('ambIntro').textContent = `${d.ambassadors.length} personal links. Counts are paid entries made by other people through each link (a person’s own entries don’t count). Donors get a link automatically after they spin; you can also create one here for a volunteer.${d.reward ? ` Public reward: ${d.reward} at ${d.threshold} entries.` : ' No reward is shown publicly.'}`;
     renderAmb();
   }
@@ -424,6 +424,33 @@
     try { const r = await api('/api/admin/blast', { method: 'POST', body: blastBody({ confirm: 'SEND' }) }); toast(`Sending to ${r.total}…`); blastStatus(); }
     catch (err) { toast(err.message, true); }
   });
+  /* WhatsApp / text everyone */
+  const WA_DEFAULT = `Hi {first}! ⚡ TONIGHT ONLY: 3-hour HALF-PRICE BLITZ on the Golden Spin!\n\nFrom 7 to 10 PM, every spin is 50% off: land on 118, pay just $59. Plus buy 2 and get a 3rd entry FREE.\n\nDinner for two at 10 top kosher restaurants, transportation included.\n\n👉 https://spin.yismachmosheofwoodmere.com/?v=3`;
+  const waStore = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+  let waDone = new Set(JSON.parse(waStore.get('waDone', '[]')));
+  async function loadWa() {
+    if (!$('waMsg').value) $('waMsg').value = waStore.get('waMsg', WA_DEFAULT);
+    try { S.wa = (await api('/api/admin/contacts')).contacts; renderWa(); } catch (err) { $('waCount').textContent = err.message; }
+  }
+  function renderWa() {
+    const msg = $('waMsg').value;
+    $('waRows').innerHTML = (S.wa || []).map(p => {
+      const text = msg.replaceAll('{first}', (p.name || '').split(' ')[0] || 'there');
+      const done = waDone.has(p.wa);
+      return `<tr style="${done ? 'opacity:.45' : ''}"><td style="width:30px"><input type="checkbox" data-wad="${p.wa}" ${done ? 'checked' : ''}></td>
+        <td>${esc(p.name)}<span class="sub">${esc(p.phone)}${p.tickets ? ` · ${p.tickets} ticket${p.tickets === 1 ? '' : 's'}` : ' · sharer'}</span></td>
+        <td style="white-space:nowrap;text-align:right"><a class="btn sm primary" target="_blank" rel="noopener" data-wago="${p.wa}" href="https://wa.me/${p.wa}?text=${encodeURIComponent(text)}">WhatsApp</a>
+        <a class="btn sm" data-wago="${p.wa}" href="sms:+${p.wa}?&body=${encodeURIComponent(text)}">Text</a></td></tr>`;
+    }).join('') || '<tr><td class="muted">No phone numbers yet.</td></tr>';
+    const n = (S.wa || []).length;
+    $('waCount').textContent = `${n} people · ${[...waDone].filter(x => (S.wa || []).some(p => p.wa === x)).length} done`;
+  }
+  const waSave = () => waStore.set('waDone', JSON.stringify([...waDone]));
+  $('waMsg').addEventListener('input', () => { waStore.set('waMsg', $('waMsg').value); renderWa(); });
+  $('waRows').addEventListener('change', (e) => { const k = e.target.dataset.wad; if (!k) return; e.target.checked ? waDone.add(k) : waDone.delete(k); waSave(); renderWa(); });
+  $('waRows').addEventListener('click', (e) => { const a = e.target.closest('[data-wago]'); if (!a) return; waDone.add(a.dataset.wago); waSave(); setTimeout(renderWa, 300); });
+  $('waReset').addEventListener('click', () => { if (!confirm('Clear all ticks?')) return; waDone = new Set(); waSave(); renderWa(); });
+
   async function loadSum() {
     try { const d = await api('/api/admin/ambassador-summaries');
       $('sumCount').textContent = d.running ? `Sending… ${d.sent + d.failed} of ${d.total} done.`

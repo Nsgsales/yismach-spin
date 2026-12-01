@@ -18,12 +18,13 @@ function applyPkg() {
   const go = $('go').querySelector('span'); if (!('go' in spinTexts)) spinTexts.go = go.textContent;
   $('back').hidden = !!state.half;
   $('saveNote').hidden = !(p === 'spin' && (state.campaign || {}).half_active && state.processor.startsWith('stripe'));
-  if (p === 'half') {
+  if (p === 'half' || (p === 'spin' && state.blitz)) {
     const hmax = money(Math.floor(state.unit * state.max / 2));
     $('authLede').innerHTML = `Spin again at <b>50% off</b>: you pay <b>half</b> the number you land on. Your card is authorized for up to <b>${hmax}</b>; you’re charged only half your number.`;
     $('authBox').innerHTML = `<div><span>Possible donation</span><strong>$1 – ${hmax}</strong></div><div><span>You’re charged</span><strong>Half your number</strong></div>`;
     $('authText').textContent = `I authorize a charge of half the randomly assigned number (rounded down to the dollar), between $1 and ${hmax}.`;
-    go.textContent = 'Spin at 50% off';
+    go.textContent = p === 'half' ? 'Spin at 50% off' : 'Spin at half price';
+    if (p === 'spin') $('authLede').innerHTML = `<b>Half-price blitz:</b> you pay <b>half</b> the number you land on. Your card is authorized for up to <b>${hmax}</b>; you’re charged only half your number.`;
     return;
   }
   if (!f) { for (const id of ['authLede', 'authBox', 'authText']) $(id).innerHTML = spinTexts[id]; go.textContent = spinTexts.go; return; }
@@ -479,24 +480,39 @@ function setSlides(list) {
 
 /* buy 2 get 1 free: live countdown + a big popup once per visit */
 let promoTimer;
+const PROMO_TEXT = {
+  b2g1: { gift: '🎁', h: 'Buy 2, get 1 FREE', s: '24 hours only', k: '24 hours only', hh: 'Buy 2,<br><em>get 1 FREE</em>',
+    p: 'Spin the dreidel twice and we add a <b>3rd entry free</b>, automatically. Three chances to win, for the price of two.',
+    note: '🎁 <b>24 hours only:</b> buy 2, get a 3rd entry free. It’s added automatically after your 2nd.' },
+  blitz: { gift: '⚡', h: 'Every spin HALF PRICE', s: '3-hour blitz + buy 2, get 1 free', k: 'Tonight only · 3-hour blitz', hh: 'Every spin<br><em>HALF PRICE</em>',
+    p: 'Land on 118? Pay just <b>$59</b>. Land on 108? Just <b>$54</b>.<br>Plus buy 2 and we add a <b>3rd entry free</b>.',
+    note: '⚡ <b>Half-price blitz:</b> you pay half your number. Buy 2 and get a 3rd entry free.' },
+};
 function promoPop(c) {
-  const end = c.promo_ends_at ? Date.parse(c.promo_ends_at) : 0;
+  state.blitz = !!c.blitz_active;
+  const t = PROMO_TEXT[c.blitz_active ? 'blitz' : 'b2g1'];
+  $('pbGift').textContent = t.gift; $('pbH').textContent = t.h; $('pbS').textContent = t.s;
+  $('ppGift').textContent = t.gift; $('ppK').textContent = t.k; $('pp-h').innerHTML = t.hh; $('ppP').innerHTML = t.p; $('promoNote').innerHTML = t.note;
+  $('ppClock').hidden = false; $('ppGoT').textContent = 'Spin now'; state.nudge = false;
+  $$('[data-promo]').forEach(el => { el.hidden = !(c.promo_active || c.blitz_active); });
+  const endIso = c.blitz_active ? c.blitz_ends_at : c.promo_ends_at;
+  const end = endIso ? Date.parse(endIso) : 0;
   clearInterval(promoTimer);
-  if (!c.promo_active || !end) return;
+  if (!(c.promo_active || c.blitz_active) || !end) return;
   const tick = () => {
     const ms = end - Date.now();
-    if (ms <= 0) { clearInterval(promoTimer); $$('[data-promo]').forEach(el => { el.hidden = true; }); $('promoPop').hidden = true; return; }
+    if (ms <= 0) { clearInterval(promoTimer); $$('[data-promo]').forEach(el => { el.hidden = true; }); $('promoPop').hidden = true; setTimeout(loadCampaign, 1500); return; }
     const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60;
     $$('[data-promo-left]').forEach(el => { el.textContent = h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m ${String(s).padStart(2, '0')}s`; });
   };
   tick(); promoTimer = setInterval(tick, 1000);
   let seen = false;
-  try { seen = sessionStorage.getItem('promoSeen') === c.promo_ends_at; } catch (e) { /* storage blocked */ }
+  try { seen = sessionStorage.getItem('promoSeen') === endIso; } catch (e) { /* storage blocked */ }
   if (seen) return;
   setTimeout(() => {
     if (!$('reveal').hidden || document.querySelector('dialog[open]') || document.body.style.overflow === 'hidden') return;
     $('promoPop').hidden = false;
-    try { sessionStorage.setItem('promoSeen', c.promo_ends_at); } catch (e) { /* storage blocked */ }
+    try { sessionStorage.setItem('promoSeen', endIso); } catch (e) { /* storage blocked */ }
     if (gsap && !reduced) gsap.fromTo('.pp-card', { opacity: 0, scale: 0.8, y: 30 }, { opacity: 1, scale: 1, y: 0, duration: 0.6, ease: 'back.out(1.7)' });
     setTimeout(() => $('ppGo').focus({ preventScroll: true }), 50);
   }, 1500);
@@ -505,7 +521,23 @@ function closePromo() { $('promoPop').hidden = true; }
 $$('[data-pp-close]').forEach(b => b.addEventListener('click', closePromo));
 $('promoPop').addEventListener('click', (e) => { if (e.target.id === 'promoPop') closePromo(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('promoPop').hidden) closePromo(); });
-$('ppGo').addEventListener('click', () => { closePromo(); openCheckout(); });
+$('ppGo').addEventListener('click', () => {
+  closePromo();
+  if ($('reveal').hidden) return openCheckout();
+  closeReveal(() => { $('consent').checked = false; $('consentRules').checked = false; openCheckout(); if ($('name').value && $('email').value && $('phone').value) $('next').click(); });
+});
+/* after a half-price blitz spin: push for the 2nd one (which also earns the free 3rd) */
+function blitzNudge() {
+  setTimeout(() => {
+    if ($('reveal').hidden || !$('halfPop').hidden) return;
+    $('ppGift').textContent = '⚡'; $('ppK').textContent = 'Don’t stop now';
+    $('pp-h').innerHTML = 'Spin once more,<br><em>get a 3rd FREE</em>';
+    $('ppP').innerHTML = 'Your next spin is <b>half price</b> too, and we’ll add a <b>3rd entry free</b>, automatically.';
+    $('ppGoT').textContent = 'Spin again at half price'; state.nudge = true;
+    $('promoPop').hidden = false;
+    if (gsap && !reduced) gsap.fromTo('.pp-card', { opacity: 0, scale: 0.8, y: 30 }, { opacity: 1, scale: 1, y: 0, duration: 0.6, ease: 'back.out(1.7)' });
+  }, 2500);
+}
 
 function renderCampaign(c) {
   state.campaign = c;
@@ -578,6 +610,9 @@ function renderCampaign(c) {
 
 function renderStatus(s) {
   state.processor = s.processor || 'simulated';
+  if (state.campaign && 'blitz_active' in s && !!s.blitz_active !== !!state.blitz) {
+    state.campaign.blitz_active = s.blitz_active; state.campaign.blitz_ends_at = s.blitz_ends_at; promoPop(state.campaign); applyPkg();
+  }
   const live = state.processor === 'stripe_live';
   $('consentNote').textContent = live ? '' : state.processor === 'stripe_test'
     ? 'Stripe test mode: no real charge. Test card 4242 4242 4242 4242, any future date, any CVC.'
@@ -768,7 +803,7 @@ $('checkout').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!$('consent').checked) { $('error').textContent = 'Please confirm the payment authorization to spin.'; return; }
   if (!$('consentRules').checked) { $('error').textContent = 'Please confirm your eligibility and agree to the Official Rules.'; return; }
-  const payload = { name: $('name').value.trim(), email: $('email').value.trim(), phone: $('phone').value.trim(), consent: true, consent_rules: true, marketing: $('marketing').checked, ref: referral.code, request_id: state.requestId, package: pkgNow(), half_offer: state.half || undefined };
+  const payload = { name: $('name').value.trim(), email: $('email').value.trim(), phone: $('phone').value.trim(), consent: true, consent_rules: true, marketing: $('marketing').checked, ref: referral.code, request_id: state.requestId, package: pkgNow(), half_offer: state.half || undefined, blitz: !!state.blitz };
   const go = $('go'), label = go.querySelector('span'), txt = label.textContent;
   try {
     go.disabled = true; if (state.processor.startsWith('stripe')) label.textContent = 'Authorizing card…';
@@ -831,6 +866,11 @@ function reveal(d) {
   rb.hidden = !(bonus.length || (d.promo && d.promo.one_more));
   rb.innerHTML = bonus.length ? `🎁 <b>Bonus!</b> Buy 2, get 1 free: you also got entry <b>#${bonus.join(' & #')}</b>, free. It’s in your email too.`
     : '🎁 <b>Spin once more</b> and get a 3rd entry <b>FREE</b>!';
+  if (d.blitz) {
+    rb.hidden = false;
+    rb.innerHTML = `⚡ <b>Half price!</b> You landed on <b>#${d.number}</b> and paid just <b>${d.amount_display}</b> instead of ${d.full_number_amount}.` + (bonus.length ? `<br>🎁 <b>Bonus!</b> You also got entry <b>#${bonus.join(' & #')}</b>, free.` : '');
+    if (!bonus.length && d.promo && d.promo.one_more) blitzNudge();
+  }
   if (d.package === 'half') {
     rb.hidden = false;
     rb.innerHTML = `🔥 <b>50% off!</b> You landed on <b>#${d.number}</b> and paid just <b>${d.amount_display}</b> instead of ${d.full_number_amount}.`;
