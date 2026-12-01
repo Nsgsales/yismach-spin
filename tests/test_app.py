@@ -850,5 +850,7 @@ def test_link_owner_is_told_when_someone_enters_through_their_link(client, admin
     assert len(mails) == 1 and 'Joshua Teitelbaum' in mails[0]['subject']
     body = admin.get(f"/api/admin/emails/{mails[0]['id']}").json
     body = body.get('email', body)
+    d = [e for e in admin.get('/api/admin', headers=ADMIN).json['entries'] if e['email'] == 'josh@example.com'][0]
+    assert f"bought an entry (${d['amount_cents'] // 100})" in body['body_text']
     assert "You're now at 2 of 10" in body['body_text'] and 'josh@example.com' not in body['body_text'] and '555-0199' not in body['body_text']
     assert 'https://spin.example.org/?ref=' + code in body['body_text']

@@ -831,12 +831,12 @@ def staff_notice(c, entry, campaign):
 
 def ambassador_notice(c, amb, entries, campaign):
     """'Someone entered through your link' email for the link owner: (recipients, subject, text, html) or None.
-    Shares only the buyer's name and how many entries; never their email, phone, number or amount."""
+    Shares the buyer's name, how many entries and the amount; never their email, phone or ticket number."""
     if not amb or not entries or not amb['email']:
         return None
     buyer = entries[0]['name'].strip()
     n = len(entries)
-    what = 'an entry' if n == 1 else f'{n} entries'
+    what = ('an entry' if n == 1 else f'{n} entries') + f" ({money(sum(e['amount_cents'] for e in entries))})"
     sold, _ = ambassador_stats(c, amb)
     goal = int(campaign.get('referral_threshold') or 10)
     reward = (campaign.get('referral_reward') or '').strip()
