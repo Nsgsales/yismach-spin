@@ -337,7 +337,7 @@
   /* ambassadors (share-and-earn links) */
   const REWARD = { none: '—', earned: 'Reward due', fulfilled: 'Reward given' };
   async function loadAmb() {
-    const d = await api('/api/admin/ambassadors'); S.amb = d; loadShare(); blastStatus(); loadSum(); loadWa();
+    const d = await api('/api/admin/ambassadors'); S.amb = d; loadShare(); blastPrefill().then(() => blastStatus()); loadSum(); loadWa();
     $('ambIntro').textContent = `${d.ambassadors.length} personal links. Counts are paid entries made by other people through each link (a person’s own entries don’t count). Donors get a link automatically after they spin; you can also create one here for a volunteer.${d.reward ? ` Public reward: ${d.reward} at ${d.threshold} entries.` : ' No reward is shown publicly.'}`;
     renderAmb();
   }
@@ -404,6 +404,17 @@
     catch (err) { toast(err.message, true); }
   });
   const blastBody = (extra) => ({ subject: $('blastSubject').value, message: $('blastMsg').value, ...extra });
+  /* during the half-price blitz the announcement comes ready to send */
+  async function blastPrefill() {
+    if ($('blastSubject').value || $('blastMsg').value) return;
+    try {
+      const st = await (await fetch('/api/status', { cache: 'no-store' })).json();
+      if (!st.blitz_active || $('blastSubject').value || $('blastMsg').value) return;
+      $('blastSubject').value = '⚡ Next 3 hours: every spin HALF PRICE';
+      $('blastMsg').value = "We're doing something special tonight to push the Golden Spin over the top. For the next 3 hours, every spin is half price, and if you buy 2 we'll add a 3rd entry free.\n\nWhether you've already entered or not, this is the best time to spin. Good luck!";
+      blastStatus();
+    } catch {}
+  }
   async function blastStatus(extra = {}) {
     try {
       const d = await api('/api/admin/blast/preview', { method: 'POST', body: blastBody(extra) });
