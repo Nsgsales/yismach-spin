@@ -229,6 +229,7 @@
         <div><span>You’re charged</span><strong>Your number only</strong></div>
       </div>
       <div class="payel" id="payEl" hidden></div>
+      <p class="save-note" id="saveNote" hidden>Your card is kept securely by Stripe so you can make another donation in one tap.</p>
       <label class="consent"><input type="checkbox" id="consent"><span><span id="authText">I authorize a charge of the randomly assigned donation amount, between <b data-unit>$1</b> and <b class="maxPriceT">$360</b>.</span> <em id="consentNote">Sandbox demo: no real charge occurs.</em></span></label>
       <label class="consent"><input type="checkbox" id="consentRules"><span>I am at least <span class="minAge">18</span> years old, I am eligible under the <a href="/rules" target="_blank">Official Rules</a>, and I agree to the Official Rules and the <a href="/privacy" target="_blank">Privacy Policy</a>.</span></label>
       <label class="consent optional"><input type="checkbox" id="marketing"><span id="marketingText">Keep me informed about future events and fundraisers (optional).</span></label>
@@ -283,6 +284,7 @@
     <p class="rh-p">Whatever number you land on, you pay <b>half</b>.<br>Land on 118? Pay just <b>$59</b>. Land on 108? Just <b>$54</b>.</p>
     <div class="rh-bar"><i id="rhBar"></i></div>
     <button class="cta rh-go" type="button" id="rhGo"><span>Yes! Spin again at half price</span></button>
+    <p class="rh-card" id="rhCard" hidden></p>
     <p class="rh-note">This offer disappears when the timer ends or you close it.</p>
   </div>
 </div>

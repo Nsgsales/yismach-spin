@@ -17,6 +17,7 @@ function applyPkg() {
   for (const id of ['authLede', 'authBox', 'authText']) if (!(id in spinTexts)) spinTexts[id] = $(id).innerHTML;
   const go = $('go').querySelector('span'); if (!('go' in spinTexts)) spinTexts.go = go.textContent;
   $('back').hidden = !!state.half;
+  $('saveNote').hidden = !(p === 'spin' && (state.campaign || {}).half_active && state.processor.startsWith('stripe'));
   if (p === 'half') {
     const hmax = money(Math.floor(state.unit * state.max / 2));
     $('authLede').innerHTML = `Spin again at <b>50% off</b>: you pay <b>half</b> the number you land on. Your card is authorized for up to <b>${hmax}</b>; you’re charged only half your number.`;
@@ -795,7 +796,9 @@ async function runSpin(payload) {
     if (!res.ok) throw new Error(data.error || 'We couldn’t complete your spin.');
   } catch (err) {
     d3.abort(); counter.hide(); state.busy = false; setHint(IDLE_HINT);
+    if (payload.one_tap) { state.requestId = newId(); payment = null; $('payEl').innerHTML = ''; }
     await refreshStatus(); openCheckout(); showStep(2);
+    if (state.half) { applyPkg(); preparePayment().catch(e2 => { $('error').textContent = e2.message || 'Could not load the secure card form.'; }); }
     $('error').textContent = err && err.message && err.message !== 'Failed to fetch' ? err.message : 'Connection problem. Please try again; you will not be charged twice.';
     return;
   }
@@ -860,7 +863,9 @@ function hideHalf() { stopHalfTimer(); $('halfPop').hidden = true; $('rHalf').da
 function showHalfOffer(o) {
   hideHalf();
   if (!o) return;
-  $('rHalf').dataset.token = o.token;
+  $('rHalf').dataset.token = o.token; $('rHalf').dataset.card = o.card || '';
+  $('rhCard').hidden = !o.card;
+  if (o.card) $('rhCard').innerHTML = `One tap, no card needed: we charge your <b>${esc(o.card)}</b> half the number you land on (up to ${money(Math.floor(state.unit * state.max / 2))}).`;
   // pops up once they've had a moment to enjoy their number
   setTimeout(() => {
     if ($('reveal').hidden || $('rHalf').dataset.token !== o.token) return;
@@ -881,8 +886,16 @@ function showHalfOffer(o) {
 $('rhX').addEventListener('click', hideHalf);
 $('halfPop').addEventListener('click', (e) => { if (e.target.id === 'halfPop') hideHalf(); });
 $('rhGo').addEventListener('click', () => {
-  const token = $('rHalf').dataset.token; if (!token) return;
+  const token = $('rHalf').dataset.token, card = $('rHalf').dataset.card; if (!token) return;
   hideHalf();
+  if (card) {  // one tap: same card, straight to the spin
+    closeReveal(() => {
+      state.half = token; state.requestId = newId(); applyPkg();
+      runSpin({ name: $('name').value.trim(), email: $('email').value.trim(), phone: $('phone').value.trim(), consent: true, consent_rules: true,
+        marketing: $('marketing').checked, ref: referral.code, request_id: state.requestId, package: 'half', half_offer: token, one_tap: true });
+    });
+    return;
+  }
   closeReveal(() => {
     state.half = token; state.requestId = newId(); payment = null; $('payEl').innerHTML = '';
     $('consent').checked = false; $('consentRules').checked = false;

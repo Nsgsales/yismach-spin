@@ -949,3 +949,60 @@ def test_half_price_second_spin(client, admin, monkeypatch):
 def test_half_amount_rounding():
     assert core.half_amount(118, 100) == 5900 and core.half_amount(117, 100) == 5800
     assert core.half_amount(1, 100) == 100 and core.half_amount(360, 100) == 18000
+
+
+def test_half_price_one_tap_with_saved_card(client, admin):
+    admin.put('/api/admin/campaign', json={'half_start': '2020-01-01T00:00'}, headers=ADMIN)
+    o = spin(client, email='t1@example.com').json['half_offer']
+    assert o['card'] == 'Visa ending 4242'
+    d = spin(client, email='t1@example.com', package='half', half_offer=o['token'], one_tap=True)
+    assert d.status_code == 200, d.json
+    d = d.json
+    assert d['package'] == 'half' and d['amount'] == max(1, d['number'] // 2) and d['payment_status'] == 'paid'
+    tx = admin.get('/api/admin/transactions').json['transactions']
+    assert any(t['kind'] == 'charge_saved' for t in tx) and not any(t['kind'] == 'authorize' and t['amount_cents'] == 18000 for t in tx)
+
+
+def test_half_price_one_tap_decline_returns_number_and_keeps_offer(client, admin):
+    admin.put('/api/admin/campaign', json={'half_start': '2020-01-01T00:00'}, headers=ADMIN)
+    em = 't2+halfdecline@example.com'
+    o = spin(client, email=em).json['half_offer']
+    r = spin(client, email=em, package='half', half_offer=o['token'], one_tap=True)
+    assert r.status_code == 402 and r.json['half_card_needed'] and 'Visa ending 4242' in r.json['error']
+    entries = admin.get('/api/admin').json['entries']
+    assert sum(1 for e in entries if e['status'] == 'paid') == 1 and any(e['status'] == 'released' for e in entries)
+    # the offer is still open for another card
+    r2 = spin(client, email=em, package='half', half_offer=o['token'])
+    assert r2.status_code == 200 and r2.json['package'] == 'half'
+
+
+def test_stripe_saves_card_and_charges_it_again():
+    calls = []
+
+    def http(key, method, path, params, idem):
+        calls.append((method, path, dict(params), idem))
+        if path == '/v1/customers':
+            return {'id': 'cus_1'}
+        if path == '/v1/payment_intents' and 'confirm' not in params:
+            return {'id': 'pi_1', 'client_secret': 'sec'}
+        if path == '/v1/payment_intents/pi_1':
+            return {'id': 'pi_1', 'customer': 'cus_1', 'setup_future_usage': 'off_session',
+                    'payment_method': {'id': 'pm_1', 'card': {'brand': 'mastercard', 'last4': '5555'}}}
+        return {'id': 'pi_2', 'status': 'succeeded', 'latest_charge': 'ch_2'}
+    g = core.StripeGateway('sk_test_x', 'pk_test_x', http=http)
+    g.create_intent(36000, 'r' * 20, 'a@b.co', 'x', save_card=True)
+    pi = [c for c in calls if c[1] == '/v1/payment_intents'][0][2]
+    assert pi['customer'] == 'cus_1' and pi['setup_future_usage'] == 'off_session'
+    assert g.saved_card('pi_1') == ('cus_1', 'pm_1', 'Mastercard ending 5555')
+    ok, pid, ch, _ = g.charge_saved('cus_1', 'pm_1', 5900, 'a@b.co', 's' * 20, 'half')
+    p = calls[-1][2]
+    assert ok and ch == 'ch_2' and p['amount'] == 5900 and p['off_session'] == 'true' and p['confirm'] == 'true'
+    # without save_card nothing changes
+    calls.clear(); g.create_intent(36000, 'q' * 20, 'a@b.co', 'x')
+    assert [c[1] for c in calls] == ['/v1/payment_intents'] and 'customer' not in calls[0][2]
+    # a failed customer call never blocks the payment
+    def bad(key, method, path, params, idem):
+        if path == '/v1/customers':
+            raise core.StripeError('restricted key')
+        return {'id': 'pi_3', 'client_secret': 's'}
+    assert core.StripeGateway('sk_test_x', 'pk_test_x', http=bad).create_intent(100, 'z' * 20, 'a@b.co', 'x', save_card=True) == ('pi_3', 's')

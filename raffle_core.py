@@ -197,7 +197,7 @@ SCHEMA = [
         created TEXT DEFAULT CURRENT_TIMESTAMP)''',
     '''CREATE TABLE IF NOT EXISTS half_offers (
         token TEXT PRIMARY KEY, entry_id INTEGER NOT NULL, email TEXT NOT NULL, created REAL NOT NULL,
-        claimed_at REAL, used_request_id TEXT)''',
+        claimed_at REAL, used_request_id TEXT, customer TEXT, payment_method TEXT, card TEXT)''',
     '''CREATE TABLE IF NOT EXISTS drawings (
         id INTEGER PRIMARY KEY AUTOINCREMENT, commitment TEXT NOT NULL, seed TEXT NOT NULL, committed_at TEXT NOT NULL,
         public_entropy TEXT, drawn_at TEXT, eligible TEXT, eligible_hash TEXT, winners TEXT, algorithm TEXT)''',
@@ -471,6 +471,14 @@ class SandboxGateway:
     def void(self, authorization_id):
         return True, 'SANDBOX-VOID-' + secrets.token_hex(6).upper(), 'Sandbox authorization voided.'
 
+    def saved_card(self, authorization_id):
+        return ('cus_sandbox', 'pm_sandbox', card_label('visa', '4242')) if authorization_id else None
+
+    def charge_saved(self, customer, payment_method, amount_cents, email, request_id, description):
+        if '+halfdecline' in email.lower():
+            return False, None, None, 'Sandbox: saved card declined (test scenario).'
+        return True, 'SANDBOX-PI-' + secrets.token_hex(6).upper(), 'SANDBOX-CAP-' + secrets.token_hex(8).upper(), 'Sandbox one-tap charge succeeded.'
+
     def refund(self, capture_id, amount_cents, key=None):
         return True, 'SANDBOX-REF-' + secrets.token_hex(8).upper(), 'Sandbox refund issued.'
 
@@ -524,12 +532,43 @@ class StripeGateway:
     def _call(self, method, path, params=None, idem=None):
         return self.http(self.secret_key, method, path, params or {}, idem)
 
-    def create_intent(self, amount_cents, request_id, email, description):
-        pi = self._call('POST', '/v1/payment_intents', {
-            'amount': amount_cents, 'currency': 'usd', 'capture_method': 'manual',
-            'payment_method_types[]': 'card', 'description': description,
-            'metadata[request_id]': request_id, 'metadata[email]': email}, idem='pi-' + request_id)
+    def create_intent(self, amount_cents, request_id, email, description, save_card=False):
+        params = {'amount': amount_cents, 'currency': 'usd', 'capture_method': 'manual',
+                  'payment_method_types[]': 'card', 'description': description,
+                  'metadata[request_id]': request_id, 'metadata[email]': email}
+        if save_card:  # keep the card with Stripe so a follow-up offer is one tap; never blocks the payment
+            try:
+                cus = self._call('POST', '/v1/customers', {'email': email, 'metadata[request_id]': request_id}, idem='cus-' + request_id)
+                params.update({'customer': cus['id'], 'setup_future_usage': 'off_session'})
+            except (StripeError, KeyError):
+                pass
+        pi = self._call('POST', '/v1/payment_intents', params, idem='pi-' + request_id)
         return pi['id'], pi['client_secret']
+
+    def saved_card(self, authorization_id):
+        """(customer, payment_method, label) if this payment's card was saved for reuse, else None."""
+        try:
+            pi = self._call('GET', f'/v1/payment_intents/{authorization_id}', {'expand[]': 'payment_method'})
+        except StripeError:
+            return None
+        pm = pi.get('payment_method') or {}
+        if not (pi.get('customer') and isinstance(pm, dict) and pm.get('id') and pi.get('setup_future_usage')):
+            return None
+        card = pm.get('card') or {}
+        return pi['customer'], pm['id'], card_label(card.get('brand', ''), card.get('last4', '????'))
+
+    def charge_saved(self, customer, payment_method, amount_cents, email, request_id, description):
+        """Charge the saved card right away (no hold). (ok, payment_intent_id, charge_id, message)."""
+        try:
+            pi = self._call('POST', '/v1/payment_intents', {
+                'amount': amount_cents, 'currency': 'usd', 'customer': customer, 'payment_method': payment_method,
+                'payment_method_types[]': 'card', 'confirm': 'true', 'off_session': 'true', 'description': description,
+                'metadata[request_id]': request_id, 'metadata[email]': email}, idem='half-' + request_id)
+        except StripeError as e:
+            return False, None, None, str(e)
+        if pi.get('status') != 'succeeded':
+            return False, pi.get('id'), None, f"Card not charged (Stripe status: {pi.get('status')})."
+        return True, pi['id'], pi.get('latest_charge') or pi['id'], f'Stripe {self._kind} one-tap charge succeeded.'
 
     def authorize(self, amount_cents, email, payment_intent_id=None, request_id=None):
         if not payment_intent_id or not re.fullmatch(r'pi_[A-Za-z0-9]+', str(payment_intent_id)):
@@ -1060,11 +1099,18 @@ def half_auth_text(campaign, info):
             f"(rounded down to the dollar), between $1 and {money(info['unit_price_cents'] * info['max_tickets'] // 2)}.")
 
 
-def new_half_offer(c, entry):
+def new_half_offer(c, entry, saved=None):
+    """saved: (customer, payment_method, card label) when the first card can be charged again with one tap."""
     token = secrets.token_urlsafe(18)
-    c.execute('INSERT INTO half_offers(token,entry_id,email,created) VALUES(?,?,?,?)',
-              (token, entry['id'], entry['email'].strip().lower(), time.time()))
+    cus, pm, card = saved or (None, None, None)
+    c.execute('INSERT INTO half_offers(token,entry_id,email,created,customer,payment_method,card) VALUES(?,?,?,?,?,?,?)',
+              (token, entry['id'], entry['email'].strip().lower(), time.time(), cus, pm, card))
     return token
+
+
+def card_label(brand, last4):
+    names = {'visa': 'Visa', 'mastercard': 'Mastercard', 'amex': 'Amex', 'discover': 'Discover'}
+    return f"{names.get(str(brand).lower(), str(brand).title() or 'Card')} ending {last4}"
 
 
 def half_offer_problem(c, token, email, stage, rid=None):

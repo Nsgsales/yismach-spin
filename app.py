@@ -155,7 +155,7 @@ def create_app(db_path=None):
             max_auth = core.PACKAGES[pkg][1]
             desc = f"{camp['title']}: {core.PACKAGE_LABELS[pkg]}"
         try:
-            pi_id, secret = gateway.create_intent(max_auth, rid, email, desc)
+            pi_id, secret = gateway.create_intent(max_auth, rid, email, desc, save_card=pkg == 'spin' and core.half_active(camp))
         except core.StripeError as e:
             return jsonify(error=f'Payment setup failed: {e}'), 502
         return jsonify(payment_intent=pi_id, client_secret=secret, publishable_key=gateway.publishable_key, amount=max_auth)
@@ -266,6 +266,8 @@ def create_app(db_path=None):
         count, fixed_total = core.PACKAGES.get(pkg, (1, None))
         half = pkg == core.HALF_PACKAGE
         half_token = str(d.get('half_offer') or '')
+        one_tap = half and d.get('one_tap') is True
+        saved = None
         offer = {}
 
         def my_link(camp):
@@ -352,6 +354,11 @@ def create_app(db_path=None):
             problem = package_problem(c, camp, info, email, pkg) if info['sales_open'] else None
             if half and not problem and info['sales_open']:
                 problem = core.half_offer_problem(c, half_token, email, 'spin', rid)
+            if one_tap and not problem:
+                o = c.execute('SELECT customer, payment_method, card FROM half_offers WHERE token=?', (half_token,)).fetchone()
+                saved = (o['customer'], o['payment_method'], o['card']) if o and o['payment_method'] else None
+                if not saved:
+                    return jsonify(error='Please enter your card to continue.', half_card_needed=True), 409
             if problem:
                 info = dict(info, sales_open=False, sales_message=problem)
             if not info['sales_open']:
@@ -366,10 +373,14 @@ def create_app(db_path=None):
             max_auth = fixed_total if fixed_total else unit * m // 2 if half else unit * m
 
             # 1. Authorize the maximum possible amount before a number is assigned.
-            ok, auth_id, msg = gateway.authorize(max_auth, email, payment_intent_id=d.get('payment_intent'), request_id=rid)
-            core.record_txn(c, 'authorize', max_auth, ok, auth_id, msg, request_id=rid)
-            core.log(c, 'public', 'authorization_' + ('approved' if ok else 'declined'), email=email, amount_cents=max_auth)
-            c.commit()
+            #    (One-tap half-price spin: nothing is held; the saved card is charged once the number is known.)
+            if one_tap:
+                ok, auth_id, msg = True, None, 'One-tap: saved card is charged after the spin.'
+            else:
+                ok, auth_id, msg = gateway.authorize(max_auth, email, payment_intent_id=d.get('payment_intent'), request_id=rid)
+                core.record_txn(c, 'authorize', max_auth, ok, auth_id, msg, request_id=rid)
+                core.log(c, 'public', 'authorization_' + ('approved' if ok else 'declined'), email=email, amount_cents=max_auth)
+                c.commit()
             if not ok:
                 return jsonify(error='Your payment authorization was declined. No number was assigned.'), 402
 
@@ -432,8 +443,22 @@ def create_app(db_path=None):
             c.commit()
 
             # 3. Capture exactly the assigned amount.
-            ok_c, cap_id, cmsg = gateway.capture(auth_id, amount, email)
-            core.record_txn(c, 'capture', amount, ok_c, cap_id, cmsg, entry_id=entry_id, request_id=rid)
+            if one_tap:
+                ok_c, pi_id, cap_id, cmsg = gateway.charge_saved(saved[0], saved[1], amount, email, rid,
+                                                                 f"{camp['title']} half-price entry #{n}")
+                core.record_txn(c, 'charge_saved', amount, ok_c, cap_id or pi_id, cmsg, entry_id=entry_id, request_id=rid)
+                if not ok_c:  # it didn't go through: give the number back and let them use another card
+                    c.execute("UPDATE entries SET status='released', notes=?, updated=CURRENT_TIMESTAMP WHERE id=?",
+                              ('One-tap card charge failed: ' + str(cmsg)[:200], entry_id))
+                    c.execute('UPDATE half_offers SET used_request_id=NULL, claimed_at=? WHERE token=?', (core.time.time(), half_token))
+                    core.log(c, 'public', 'one_tap_failed', entry_id=entry_id, number=n, message=cmsg)
+                    c.commit()
+                    return jsonify(error=f"We couldn't charge your {saved[2]}. You can use another card below; the offer is still open.",
+                                   half_card_needed=True), 402
+                c.execute('UPDATE entries SET authorization_id=? WHERE id=?', (pi_id, entry_id))
+            else:
+                ok_c, cap_id, cmsg = gateway.capture(auth_id, amount, email)
+                core.record_txn(c, 'capture', amount, ok_c, cap_id, cmsg, entry_id=entry_id, request_id=rid)
             c.executemany("UPDATE entries SET status=?, capture_id=?, updated=CURRENT_TIMESTAMP WHERE id=?",
                           [('paid' if ok_c else 'capture_failed', cap_id, i) for i in entry_ids])
             core.log(c, 'public', 'capture_' + ('succeeded' if ok_c else 'failed'), entry_id=entry_id, amount_cents=amount)
@@ -460,7 +485,9 @@ def create_app(db_path=None):
                     core.send_staff_notice(connect, notice, entry_id)
                 award_bonus(camp)
                 if pkg == 'spin' and core.half_active(camp) and core.summary(c)['remaining'] > 0:
-                    offer.update(token=core.new_half_offer(c, entry), seconds=core.HALF_OFFER_SECONDS)
+                    saved_card = gateway.saved_card(auth_id) if hasattr(gateway, 'saved_card') else None
+                    offer.update(token=core.new_half_offer(c, entry, saved_card), seconds=core.HALF_OFFER_SECONDS,
+                                 card=saved_card[2] if saved_card else None)
                     c.commit()
             return result(entry, camp)
         finally:

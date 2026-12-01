@@ -517,3 +517,6 @@ mark.ph{background:rgba(255,181,71,.14);color:#ffc976;border:1px dashed rgba(255
 .r-half.urgent .rh-k b{color:#ff8a6b}
 .rh-go{width:100%}
 .rh-note{margin:10px 0 0;font:500 12px/1.4 var(--sans);color:#b9ab95}
+.rh-card{margin:10px 0 0;font:500 13px/1.45 var(--sans);color:#f1e6d6}
+.rh-card b{color:#ffd29e}
+.save-note{margin:8px 0 0;font:500 12px/1.4 var(--sans);color:#a79f8f}
