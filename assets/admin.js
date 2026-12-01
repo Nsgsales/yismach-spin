@@ -425,7 +425,7 @@
     catch (err) { toast(err.message, true); }
   });
   /* WhatsApp / text everyone */
-  const WA_DEFAULT = `Hi {first}! ⚡ TONIGHT ONLY: 3-hour HALF-PRICE BLITZ on the Golden Spin!\n\nFrom 7 to 10 PM, every spin is 50% off: land on 118, pay just $59. Plus buy 2 and get a 3rd entry FREE.\n\nDinner for two at 10 top kosher restaurants, transportation included.\n\n👉 https://spin.yismachmosheofwoodmere.com/?v=3`;
+  const WA_DEFAULT = `Hi {first}! ⚡ NEXT 3 HOURS ONLY: HALF-PRICE BLITZ on the Golden Spin!\n\nFor the next 3 hours, every spin is 50% off: land on 118, pay just $59. Plus buy 2 and get a 3rd entry FREE.\n\nDinner for two at 10 top kosher restaurants, transportation included.\n\n👉 https://spin.yismachmosheofwoodmere.com/?v=3`;
   const waStore = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
   let waDone = new Set(JSON.parse(waStore.get('waDone', '[]')));
   async function loadWa() {

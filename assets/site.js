@@ -484,7 +484,7 @@ const PROMO_TEXT = {
   b2g1: { gift: '🎁', h: 'Buy 2, get 1 FREE', s: '24 hours only', k: '24 hours only', hh: 'Buy 2,<br><em>get 1 FREE</em>',
     p: 'Spin the dreidel twice and we add a <b>3rd entry free</b>, automatically. Three chances to win, for the price of two.',
     note: '🎁 <b>24 hours only:</b> buy 2, get a 3rd entry free. It’s added automatically after your 2nd.' },
-  blitz: { gift: '⚡', h: 'Every spin HALF PRICE', s: '3-hour blitz + buy 2, get 1 free', k: 'Tonight only · 3-hour blitz', hh: 'Every spin<br><em>HALF PRICE</em>',
+  blitz: { gift: '⚡', h: 'Every spin HALF PRICE', s: 'Next 3 hours + buy 2, get 1 free', k: 'Next 3 hours only', hh: 'Every spin<br><em>HALF PRICE</em>',
     p: 'Land on 118? Pay just <b>$59</b>. Land on 108? Just <b>$54</b>.<br>Plus buy 2 and we add a <b>3rd entry free</b>.',
     note: '⚡ <b>Half-price blitz:</b> you pay half your number. Buy 2 and get a 3rd entry free.' },
 };

@@ -90,7 +90,7 @@ DEFAULT_CAMPAIGN = {
     # New York time; a blank end keeps it running until it is turned off.
     "half_start": "2026-12-02T10:00", "half_end": "",
     # Half-price blitz: every spin costs half its number during this window (New York time).
-    "blitz_start": "2026-12-01T19:00", "blitz_end": "2026-12-01T22:00",
+    "blitz_start": "2026-12-01T18:00", "blitz_end": "2026-12-01T22:00",
     "prizes_confirmed": True,
     "share_text": "The Golden Spin: win $300 at each of 10 of New York's best kosher restaurants, plus $1,500 in Uber rides. Enter from $1:",
     # ── legal & compliance (placeholders until verified; see legal.py) ──
@@ -877,6 +877,28 @@ def contacts(c):
     return list(out.values())
 
 
+def blitz_email_block(campaign):
+    """Designed 'half-price blitz' section for announcement emails while the blitz is on: (text, html), else ('', '')."""
+    if not blitz_window(campaign):
+        return '', ''
+    site = SITE_URL or 'https://spin.yismachmosheofwoodmere.com'
+    end = datetime.fromisoformat(campaign['blitz_end']).strftime('%-I:%M %p').replace(':00', '')
+    text = (f"NEXT 3 HOURS: EVERY SPIN IS HALF PRICE\nLand on 118? Pay just $59. Land on 108? Just $54.\n"
+            f"And it stacks: buy 2 and we add a 3rd entry FREE.\nSpin now: {site}/?v=3")
+    h = f'''<a href="{site}/?v=3"><img src="{site}/assets/img/hero-7.jpg" width="456" alt="Dinner for two at 10 top kosher restaurants" style="display:block;width:100%;height:auto;border:0;border-radius:14px;margin:0 0 18px"></a>
+<div style="border:2px solid #ff9d4d;border-radius:18px;background:#2a1a0e;padding:24px 18px;text-align:center;margin:0 0 20px">
+<p style="margin:0;font-size:40px;line-height:1">&#9889;</p>
+<p style="margin:10px 0 0;font-family:Arial,sans-serif;font-size:13px;font-weight:bold;letter-spacing:4px;text-transform:uppercase;color:#ffb37a">Next 3 hours only</p>
+<p style="margin:8px 0 0;font-family:Georgia,serif;font-size:38px;line-height:1.1;color:#fff6e3;font-weight:bold">Every spin<br><span style="color:#ffb37a">HALF PRICE</span></p>
+<p style="margin:14px 0 0;font-family:Arial,sans-serif;font-size:16px;line-height:1.55;color:#f1e6d6">Land on 118? Pay just <b style="color:#ffd29e">$59</b>.<br>Land on 108? Just <b style="color:#ffd29e">$54</b>.</p>
+<p style="margin:14px 0 0;font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#fff6e3">&#127873; <b>And it stacks:</b> buy 2 and we add a <b style="color:#ffd29e">3rd entry FREE</b>.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:20px auto 0"><tr><td align="center" bgcolor="#d4a64a" style="border-radius:999px;background:#d4a64a">
+<a href="{site}/?v=3" style="display:inline-block;padding:16px 34px;font-family:Arial,sans-serif;font-size:17px;font-weight:bold;color:#0f1118;text-decoration:none;border-radius:999px">SPIN AT HALF PRICE &rarr;</a></td></tr></table>
+<p style="margin:12px 0 0;font-family:Arial,sans-serif;font-size:13px;color:#cdbf9f">Ends tonight at {end}</p></div>
+<p style="font-family:Georgia,serif;font-size:21px;line-height:1.3;color:#f4ecdc;text-align:center;margin:0 0 18px">Dinner for two at <span style="color:#f2d084">10</span> of New York&rsquo;s top kosher restaurants. Transportation included.</p>'''
+    return text, h
+
+
 def send_blast_email(c, campaign, subject, message, email, name, phone, bid=None):
     """Announcement with the person's own share link and challenge progress. Records it in the outbox."""
     link = share_link(c, campaign, name, email, phone)
@@ -896,14 +918,15 @@ def send_blast_email(c, campaign, subject, message, email, name, phone, bid=None
 <p style="margin:6px 0 0;font-size:34px;color:#f2d084;font-weight:bold">{min(sold, goal)} / {goal}</p>
 <p style="margin:4px 0 0;font-family:Arial,sans-serif;color:#f4ecdc">{html.escape(status)}</p></div>'''
     share_t, share_h = share_block(campaign, link) if link else ('', '')
-    text = intro + (f'\n\n{progress_t}' if progress_t else '') + (f'\n\n{share_t}' if share_t else '') + f"\n\n{campaign['org_name']}"
+    blitz_t, blitz_h = blitz_email_block(campaign)
+    text = intro + (f'\n\n{blitz_t}' if blitz_t else '') + (f'\n\n{progress_t}' if progress_t else '') + (f'\n\n{share_t}' if share_t else '') + f"\n\n{campaign['org_name']}"
     body = '<br>'.join(html.escape(line) for line in intro.split('\n'))
     html_body = f'''<div style="background:#07080c;padding:32px 12px;font-family:Georgia,serif;color:#f4ecdc">
 <div style="max-width:520px;margin:auto;border:1px solid #6b5426;border-radius:18px;padding:32px;background:#0f1118">
 <p style="letter-spacing:4px;text-transform:uppercase;font-size:11px;color:#d4a64a;margin:0">{html.escape(campaign['presents'])}</p>
 <h1 style="font-size:30px;color:#f2d084;margin:8px 0 18px">{html.escape(campaign['title'])}</h1>
 <p style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#e6dccb">{body}</p>
-{progress_h}
+{blitz_h}{progress_h}
 {share_h}
 <p style="font-family:Arial,sans-serif;font-size:13px;color:#a79f8f;margin-top:22px">{html.escape(campaign['org_name'])}</p>
 </div></div>'''
