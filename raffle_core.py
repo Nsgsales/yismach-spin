@@ -85,7 +85,7 @@ DEFAULT_CAMPAIGN = {
     "end_at": "",
     "sales_paused": False,
     # Buy 2 get 1 free: during this window (New York time) every 2 paid online entries earn a free bonus entry.
-    "promo_start": "2026-12-01T00:00", "promo_end": "2026-12-01T23:59",
+    "promo_start": "2026-12-01T09:30", "promo_end": "2026-12-02T10:00",
     "prizes_confirmed": True,
     "share_text": "The Golden Spin: win $300 at each of 10 of New York's best kosher restaurants, plus $1,500 in Uber rides. Enter from $1:",
     # ── legal & compliance (placeholders until verified; see legal.py) ──
