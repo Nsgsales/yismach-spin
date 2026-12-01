@@ -236,6 +236,13 @@ def init_db(path):
             camp.update(blitz_start='2026-12-01T18:30', blitz_end='2026-12-01T21:45')
             c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
             c.execute("INSERT INTO settings(key,value) VALUES('blitz_20261201_approved','1')")
+        if has_entries and not c.execute("SELECT 1 FROM settings WHERE key='blitz_20261201_end22'").fetchone():
+            row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
+            camp = json.loads(row[0]) if row else {}
+            if camp.get('blitz_end') == '2026-12-01T21:45':  # organizer: say "3 hours", run it until 10 PM
+                camp['blitz_end'] = '2026-12-01T22:00'
+                c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
+            c.execute("INSERT INTO settings(key,value) VALUES('blitz_20261201_end22','1')")
         row = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='entries'").fetchone()
         if row is None:
             c.execute(ENTRIES_V3)
@@ -900,7 +907,6 @@ def blitz_email_block(campaign):
     if not blitz_window(campaign):
         return '', ''
     site = SITE_URL or 'https://spin.yismachmosheofwoodmere.com'
-    end = datetime.fromisoformat(campaign['blitz_end']).strftime('%-I:%M %p').replace(':00', '')
     text = (f"NEXT 3 HOURS: EVERY SPIN IS HALF PRICE\nLand on 118? Pay just $59. Land on 108? Just $54.\n"
             f"And it stacks: buy 2 and we add a 3rd entry FREE.\nSpin now: {site}/?v=3")
     h = f'''<a href="{site}/?v=3"><img src="{site}/assets/img/hero-7.jpg" width="456" alt="Dinner for two at 10 top kosher restaurants" style="display:block;width:100%;height:auto;border:0;border-radius:14px;margin:0 0 18px"></a>
@@ -912,7 +918,7 @@ def blitz_email_block(campaign):
 <p style="margin:14px 0 0;font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#fff6e3">&#127873; <b>And it stacks:</b> buy 2 and we add a <b style="color:#ffd29e">3rd entry FREE</b>.</p>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:20px auto 0"><tr><td align="center" bgcolor="#d4a64a" style="border-radius:999px;background:#d4a64a">
 <a href="{site}/?v=3" style="display:inline-block;padding:16px 34px;font-family:Arial,sans-serif;font-size:17px;font-weight:bold;color:#0f1118;text-decoration:none;border-radius:999px">SPIN AT HALF PRICE &rarr;</a></td></tr></table>
-<p style="margin:12px 0 0;font-family:Arial,sans-serif;font-size:13px;color:#cdbf9f">Ends tonight at {end}</p></div>
+<p style="margin:12px 0 0;font-family:Arial,sans-serif;font-size:13px;color:#cdbf9f">For the next 3 hours only</p></div>
 <p style="font-family:Georgia,serif;font-size:21px;line-height:1.3;color:#f4ecdc;text-align:center;margin:0 0 18px">Dinner for two at <span style="color:#f2d084">10</span> of New York&rsquo;s top kosher restaurants. Transportation included.</p>'''
     return text, h
 
