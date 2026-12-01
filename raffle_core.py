@@ -218,15 +218,6 @@ def init_db(path):
             c.execute(s)
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('max_tickets',?)", (str(DEFAULT_MAX_TICKETS),))
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('campaign',?)", (json.dumps(DEFAULT_CAMPAIGN),))
-        # 2026-12-01: both 50%-off features stay off until the organizer approves them; clear the dates they shipped with
-        row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
-        camp = json.loads(row[0]) if row else {}
-        shipped = {'blitz_start': '2026-12-01T18:00', 'blitz_end': '2026-12-01T22:00', 'half_start': '2026-12-02T10:00'}
-        if any(camp.get(k) == v for k, v in shipped.items()):
-            for k, v in shipped.items():
-                if camp.get(k) == v:
-                    camp[k] = ''
-            c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
         # 2026-12-01 18:30: organizer approved a 3-hour half-price blitz, once (admin can change or clear it afterwards)
         has_entries = c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='entries'").fetchone() and \
             c.execute("SELECT 1 FROM entries LIMIT 1").fetchone()
@@ -243,6 +234,12 @@ def init_db(path):
                 camp['blitz_end'] = '2026-12-01T22:00'
                 c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
             c.execute("INSERT INTO settings(key,value) VALUES('blitz_20261201_end22','1')")
+        if has_entries and not c.execute("SELECT 1 FROM settings WHERE key='blitz_20261201_restore'").fetchone():
+            row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
+            camp = json.loads(row[0]) if row else {}
+            camp.update(blitz_start='2026-12-01T18:30', blitz_end='2026-12-01T22:00')  # approved blitz: until 10 PM
+            c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
+            c.execute("INSERT INTO settings(key,value) VALUES('blitz_20261201_restore','1')")
         row = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='entries'").fetchone()
         if row is None:
             c.execute(ENTRIES_V3)
