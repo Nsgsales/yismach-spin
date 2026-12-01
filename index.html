@@ -253,15 +253,6 @@
     <p class="r-amount"><span id="rAmount">$0</span><span class="r-amount-l">your donation</span></p>
     <p class="r-status" id="rStatus"></p>
     <p class="r-bonus" id="rBonus" hidden></p>
-    <div class="r-half" id="rHalf" hidden>
-      <p class="rh-k">🔥 One-time offer · <b id="rhClock">1:30</b></p>
-      <p class="rh-h">Spin again at <em>50% OFF</em></p>
-      <p class="rh-p">Whatever number you land on, you pay <b>half</b>.<br>Land on 118? Pay just <b>$59</b>. Land on 108? Just <b>$54</b>.</p>
-      <div class="rh-bar"><i id="rhBar"></i></div>
-      <button class="cta rh-go" type="button" id="rhGo"><span>Yes! Spin again at half price</span></button>
-      <p class="rh-note">This offer disappears when the timer ends or you leave this screen.</p>
-    </div>
-    <p class="r-half-gone" id="rHalfGone" hidden>The half-price offer has ended.</p>
     <dl class="r-meta">
       <div><dt>Confirmation</dt><dd id="rConf">—</dd></div>
       <div><dt>Authorization</dt><dd id="rAuth">—</dd></div>
@@ -281,6 +272,18 @@
       <button class="ghost" id="again" type="button">Enter again</button>
       <button class="link" id="done" type="button">Done</button>
     </div>
+  </div>
+</div>
+
+<div class="half-pop" id="halfPop" hidden role="dialog" aria-modal="true" aria-labelledby="rh-h">
+  <div class="r-half" id="rHalf">
+    <button class="pp-x" type="button" id="rhX" aria-label="No thanks">×</button>
+    <p class="rh-k">🔥 One-time offer · <b id="rhClock">1:30</b></p>
+    <p class="rh-h" id="rh-h">Spin again at <em>50% OFF</em></p>
+    <p class="rh-p">Whatever number you land on, you pay <b>half</b>.<br>Land on 118? Pay just <b>$59</b>. Land on 108? Just <b>$54</b>.</p>
+    <div class="rh-bar"><i id="rhBar"></i></div>
+    <button class="cta rh-go" type="button" id="rhGo"><span>Yes! Spin again at half price</span></button>
+    <p class="rh-note">This offer disappears when the timer ends or you close it.</p>
   </div>
 </div>
 

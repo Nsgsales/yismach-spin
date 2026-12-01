@@ -757,6 +757,7 @@ function trapFocus(e, container) {
 }
 addEventListener('keydown', (e) => {
   if (!sheet.hidden) { if (e.key === 'Escape') closeCheckout(); if (e.key === 'Tab') trapFocus(e, panel); }
+  else if (!$('halfPop').hidden) { if (e.key === 'Escape') hideHalf(); if (e.key === 'Tab') trapFocus(e, $('halfPop')); }
   else if (!$('reveal').hidden) { if (e.key === 'Escape') closeReveal(); if (e.key === 'Tab') trapFocus(e, $('reveal')); }
 });
 $$('[data-open-checkout]').forEach(b => b.addEventListener('click', openCheckout));
@@ -855,25 +856,33 @@ function reveal(d) {
 let halfTimer = null;
 function stopHalfTimer() { clearInterval(halfTimer); halfTimer = null; }
 function endHalf() { state.half = null; payment = null; state.requestId = newId(); $('payEl').innerHTML = ''; applyPkg(); }
+function hideHalf() { stopHalfTimer(); $('halfPop').hidden = true; $('rHalf').dataset.token = ''; }
 function showHalfOffer(o) {
-  stopHalfTimer(); $('rHalfGone').hidden = true;
-  const box = $('rHalf'); box.hidden = !o; box.dataset.token = o ? o.token : '';
+  hideHalf();
   if (!o) return;
-  const end = Date.now() + o.seconds * 1000;
-  const tick = () => {
-    const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
-    $('rhClock').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-    $('rhBar').style.width = `${(left / o.seconds) * 100}%`;
-    box.classList.toggle('urgent', left <= 15);
-    if (!left) { stopHalfTimer(); box.hidden = true; box.dataset.token = ''; $('rHalfGone').hidden = false; }
-  };
-  tick(); halfTimer = setInterval(tick, 250);
-  if (gsap && !reduced) gsap.fromTo(box, { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1, duration: 0.6, ease: 'back.out(1.8)', delay: 0.8 });
-  setTimeout(() => { if (!box.hidden) box.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' }); }, 2200);
+  $('rHalf').dataset.token = o.token;
+  // pops up once they've had a moment to enjoy their number
+  setTimeout(() => {
+    if ($('reveal').hidden || $('rHalf').dataset.token !== o.token) return;
+    const pop = $('halfPop'), box = $('rHalf'); pop.hidden = false;
+    const end = Date.now() + o.seconds * 1000;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      $('rhClock').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+      $('rhBar').style.width = `${(left / o.seconds) * 100}%`;
+      box.classList.toggle('urgent', left <= 15);
+      if (!left) hideHalf();
+    };
+    tick(); halfTimer = setInterval(tick, 250);
+    if (gsap && !reduced) { gsap.fromTo(pop, { opacity: 0 }, { opacity: 1, duration: 0.3 }); gsap.fromTo(box, { opacity: 0, scale: 0.85, y: 30 }, { opacity: 1, scale: 1, y: 0, duration: 0.6, ease: 'back.out(1.7)' }); }
+    setTimeout(() => $('rhGo').focus({ preventScroll: true }), 50);
+  }, 2500);
 }
+$('rhX').addEventListener('click', hideHalf);
+$('halfPop').addEventListener('click', (e) => { if (e.target.id === 'halfPop') hideHalf(); });
 $('rhGo').addEventListener('click', () => {
   const token = $('rHalf').dataset.token; if (!token) return;
-  stopHalfTimer();
+  hideHalf();
   closeReveal(() => {
     state.half = token; state.requestId = newId(); payment = null; $('payEl').innerHTML = '';
     $('consent').checked = false; $('consentRules').checked = false;
@@ -883,7 +892,7 @@ $('rhGo').addEventListener('click', () => {
 });
 
 function closeReveal(then) {
-  stopHalfTimer(); $('rHalf').hidden = true; $('rHalf').dataset.token = '';
+  hideHalf();
   const layer = $('reveal');
   const done = () => { layer.hidden = true; document.body.style.overflow = ''; counter.hide(); dreidel && dreidel.idle(); setHint(state.open ? IDLE_HINT : state.closedMsg); updateBar(); then && then(); };
   if (gsap && !reduced) gsap.to('.reveal-card', { opacity: 0, y: -20, duration: 0.3, onComplete: done }); else done();
