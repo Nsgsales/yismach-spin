@@ -88,9 +88,9 @@ DEFAULT_CAMPAIGN = {
     "promo_start": "2026-12-01T09:30", "promo_end": "2026-12-02T10:00",
     # Half-price second spin: right after a full-price spin, a 90-second offer to spin again and pay half the number.
     # New York time; a blank end keeps it running until it is turned off.
-    "half_start": "2026-12-02T10:00", "half_end": "",
+    "half_start": "", "half_end": "",
     # Half-price blitz: every spin costs half its number during this window (New York time).
-    "blitz_start": "2026-12-01T18:00", "blitz_end": "2026-12-01T22:00",
+    "blitz_start": "", "blitz_end": "",
     "prizes_confirmed": True,
     "share_text": "The Golden Spin: win $300 at each of 10 of New York's best kosher restaurants, plus $1,500 in Uber rides. Enter from $1:",
     # ── legal & compliance (placeholders until verified; see legal.py) ──
@@ -218,6 +218,15 @@ def init_db(path):
             c.execute(s)
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('max_tickets',?)", (str(DEFAULT_MAX_TICKETS),))
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('campaign',?)", (json.dumps(DEFAULT_CAMPAIGN),))
+        # 2026-12-01: both 50%-off features stay off until the organizer approves them; clear the dates they shipped with
+        row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
+        camp = json.loads(row[0]) if row else {}
+        shipped = {'blitz_start': '2026-12-01T18:00', 'blitz_end': '2026-12-01T22:00', 'half_start': '2026-12-02T10:00'}
+        if any(camp.get(k) == v for k, v in shipped.items()):
+            for k, v in shipped.items():
+                if camp.get(k) == v:
+                    camp[k] = ''
+            c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
         row = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='entries'").fetchone()
         if row is None:
             c.execute(ENTRIES_V3)
