@@ -829,18 +829,55 @@ def staff_notice(c, entry, campaign):
     return to, subject, text
 
 
+def ambassador_notice(c, amb, entries, campaign):
+    """'Someone entered through your link' email for the link owner: (recipients, subject, text, html) or None.
+    Shares only the buyer's name and how many entries; never their email, phone, number or amount."""
+    if not amb or not entries or not amb['email']:
+        return None
+    buyer = entries[0]['name'].strip()
+    n = len(entries)
+    what = 'an entry' if n == 1 else f'{n} entries'
+    sold, _ = ambassador_stats(c, amb)
+    goal = int(campaign.get('referral_threshold') or 10)
+    reward = (campaign.get('referral_reward') or '').strip()
+    first = amb['name'].split()[0] if amb['name'] else 'there'
+    if reward:
+        progress = (f"You've reached {sold} tickets and earned {reward}! We'll be in touch." if sold >= goal
+                    else f"You're now at {sold} of {goal} tickets. Just {goal - sold} more to earn {reward}!")
+    else:
+        progress = f"You've now brought in {sold} ticket{'s' if sold != 1 else ''}."
+    subject = f"🎉 {buyer} just entered through your link!"
+    text = (f"Hi {first},\n\nGreat news: {buyer} just bought {what} in {campaign['title']} through your personal link. "
+            f"You might want to send them a quick thank-you!\n\n{progress}\n\nKeep sharing your link:\n"
+            f"{SITE_URL}/?ref={amb['code']}\n\nThank you for helping {campaign['org_name']}!")
+    html_body = f'''<div style="background:#07080c;padding:32px 12px;font-family:Georgia,serif;color:#f4ecdc">
+<div style="max-width:520px;margin:auto;border:1px solid #6b5426;border-radius:18px;padding:32px;background:#0f1118">
+<p style="letter-spacing:4px;text-transform:uppercase;font-size:11px;color:#d4a64a;margin:0">Your link is working</p>
+<h1 style="font-size:26px;color:#f2d084;margin:8px 0 14px">🎉 {html.escape(buyer)} just entered!</h1>
+<p style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#e6dccb">Hi {html.escape(first)},<br><br>{html.escape(buyer)} just bought {what} in {html.escape(campaign['title'])} through your personal link. You might want to send them a quick thank-you!</p>
+<div style="border:1px dashed #d4a64a;border-radius:14px;padding:16px;text-align:center;margin:20px 0">
+<p style="margin:0;font-size:11px;letter-spacing:3px;color:#a79f8f;text-transform:uppercase">Your progress</p>
+<p style="margin:6px 0 0;font-size:34px;color:#f2d084;font-weight:bold">{min(sold, goal) if reward else sold}{f" / {goal}" if reward else ""}</p>
+<p style="margin:4px 0 0;font-family:Arial,sans-serif;color:#f4ecdc">{html.escape(progress)}</p></div>
+<p style="font-family:Arial,sans-serif;font-size:14px;color:#e6dccb">Keep sharing: <a href="{html.escape(f"{SITE_URL}/?ref={amb['code']}")}" style="color:#f2d084">{html.escape(f"{SITE_URL}/?ref={amb['code']}")}</a></p>
+<p style="font-family:Arial,sans-serif;font-size:13px;color:#a79f8f;margin-top:22px">{html.escape(campaign['org_name'])}</p>
+</div></div>'''
+    return [amb['email']], subject, text, html_body
+
+
 def send_staff_notice(connect_fn, notice, entry_id):
-    """Send the staff alert in the background so the donor never waits for it; record it in the outbox."""
+    """Send the alert in the background so the donor never waits for it; record it in the outbox."""
     import threading
-    to, subject, text = notice
+    to, subject, text = notice[:3]
+    html_body = notice[3] if len(notice) > 3 else None
 
     def run():
         for addr in to:
-            status, err, sent_at = smtp_send(addr, subject, text)
+            status, err, sent_at = smtp_send(addr, subject, text, html_body)
             try:
                 with connect_fn() as c2:
                     c2.execute('INSERT INTO emails(entry_id,to_addr,subject,body_text,body_html,status,error,sent_at) VALUES(?,?,?,?,?,?,?,?)',
-                               (entry_id, addr, subject, text, '<pre style="font:14px/1.5 sans-serif">' + html.escape(text) + '</pre>',
+                               (entry_id, addr, subject, text, html_body or '<pre style="font:14px/1.5 sans-serif">' + html.escape(text) + '</pre>',
                                 status, err, sent_at))
             except Exception:
                 pass

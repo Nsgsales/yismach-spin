@@ -833,3 +833,22 @@ def test_admin_can_credit_tickets_sold_without_the_link(client, admin):
     r = admin.post(f"/api/admin/ambassadors/{h['id']}/credit", json={'remove': [by['y@example.com']['id']]}, headers=ADMIN).json
     assert r['sold'] == 2
     assert client.post(f"/api/admin/ambassadors/{h['id']}/credit", json={'add': []}).status_code in (401, 403)
+
+
+def test_link_owner_is_told_when_someone_enters_through_their_link(client, admin, monkeypatch):
+    import time as _t
+    monkeypatch.setattr(core, 'SITE_URL', 'https://spin.example.org')
+    admin.put('/api/admin/campaign', json={'referral_reward': 'dinner at Doma', 'referral_threshold': 10}, headers=ADMIN)
+    code = client.post('/api/ambassadors', json={'name': 'Heshy Blumstein', 'email': 'heshy@example.com'}).json['code']
+    spin(client, email='heshy@example.com', name='Heshy Blumstein', ref=code)       # own purchase: no alert
+    spin(client, email='josh@example.com', name='Joshua Teitelbaum', phone='(516) 555-0199', ref=code)
+    for _ in range(200):
+        mails = [m for m in admin.get('/api/admin/emails').json['emails'] if m['to_addr'] == 'heshy@example.com' and 'through your link' in m['subject']]
+        if mails:
+            break
+        _t.sleep(0.02)
+    assert len(mails) == 1 and 'Joshua Teitelbaum' in mails[0]['subject']
+    body = admin.get(f"/api/admin/emails/{mails[0]['id']}").json
+    body = body.get('email', body)
+    assert "You're now at 2 of 10" in body['body_text'] and 'josh@example.com' not in body['body_text'] and '555-0199' not in body['body_text']
+    assert 'https://spin.example.org/?ref=' + code in body['body_text']

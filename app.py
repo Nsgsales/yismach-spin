@@ -383,6 +383,11 @@ def create_app(db_path=None):
                     notice = core.staff_notice(c, c.execute('SELECT * FROM entries WHERE id=?', (eid,)).fetchone(), camp)
                     if notice:
                         core.send_staff_notice(connect, notice, eid)
+                # tell the link owner so they can thank the buyer
+                rows = [c.execute('SELECT * FROM entries WHERE id=?', (eid,)).fetchone() for eid in entry_ids]
+                notice = core.ambassador_notice(c, ref_amb, rows, camp) if ref_amb and core.SITE_URL else None
+                if notice:
+                    core.send_staff_notice(connect, notice, entry_id)
             return result(entry, camp)
         finally:
             c.close()
