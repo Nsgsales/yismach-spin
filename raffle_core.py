@@ -227,6 +227,15 @@ def init_db(path):
                 if camp.get(k) == v:
                     camp[k] = ''
             c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
+        # 2026-12-01 18:30: organizer approved a 3-hour half-price blitz, once (admin can change or clear it afterwards)
+        has_entries = c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='entries'").fetchone() and \
+            c.execute("SELECT 1 FROM entries LIMIT 1").fetchone()
+        if has_entries and not c.execute("SELECT 1 FROM settings WHERE key='blitz_20261201_approved'").fetchone():
+            row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
+            camp = json.loads(row[0]) if row else {}
+            camp.update(blitz_start='2026-12-01T18:30', blitz_end='2026-12-01T21:45')
+            c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
+            c.execute("INSERT INTO settings(key,value) VALUES('blitz_20261201_approved','1')")
         row = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='entries'").fetchone()
         if row is None:
             c.execute(ENTRIES_V3)
