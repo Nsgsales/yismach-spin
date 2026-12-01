@@ -865,6 +865,75 @@ def ambassador_notice(c, amb, entries, campaign):
     return [amb['email']], subject, text, html_body
 
 
+AMB_SUMMARY_KEY = 'ambassador_summaries_sent'
+
+
+def link_entries(c, amb):
+    """Paid purchases by other people credited to this link, grouped per purchase: [(name, count, cents)]."""
+    groups = {}
+    for e in c.execute("""SELECT name, amount_cents, COALESCE(authorization_id, request_id) AS g FROM entries
+                           WHERE ref_code=? AND status='paid' AND lower(email)!=lower(?) ORDER BY id""", (amb['code'], amb['email'])):
+        n, cnt, cents = groups.get(e['g'], (e['name'], 0, 0))
+        groups[e['g']] = (n, cnt + 1, cents + e['amount_cents'])
+    return list(groups.values())
+
+
+def summary_recipients(c):
+    """Link owners with at least one purchase through their link who haven't had the catch-up summary."""
+    sent = set(json.loads((c.execute('SELECT value FROM settings WHERE key=?', (AMB_SUMMARY_KEY,)).fetchone() or ['[]'])[0]))
+    return [a for a in c.execute('SELECT * FROM ambassadors ORDER BY id') if a['email'].strip().lower() not in sent and link_entries(c, a)]
+
+
+def send_ambassador_summary(c, campaign, amb):
+    """One catch-up email listing everyone who entered through this person's link so far."""
+    rows = link_entries(c, amb)
+    sold, _ = ambassador_stats(c, amb)
+    goal = int(campaign.get('referral_threshold') or 10)
+    reward = (campaign.get('referral_reward') or '').strip()
+    first = amb['name'].split()[0] if amb['name'] else 'there'
+    if reward:
+        progress = (f"You've reached {sold} tickets and earned {reward}! We'll be in touch." if sold >= goal
+                    else f"You're at {sold} of {goal} tickets (your own count too). Just {goal - sold} more to earn {reward}!")
+    else:
+        progress = f"You've brought in {sold} ticket{'s' if sold != 1 else ''} so far."
+    link = f"{SITE_URL}/?ref={amb['code']}"
+    line = lambda n, k, cents: f"{n}: {'1 entry' if k == 1 else f'{k} entries'} ({money(cents)})"
+    total = sum(r[2] for r in rows)
+    subject = f"Thank you! Here's who entered through your link"
+    text = (f"Hi {first},\n\nThank you for sharing {campaign['title']}! From now on you'll get an email each time someone enters "
+            f"through your personal link. Here's everyone who has entered through it so far, so you can thank them:\n\n"
+            + '\n'.join('• ' + line(*r) for r in rows) + f"\n\nTotal raised through your link: {money(total)}\n\n{progress}\n\n"
+            f"Keep sharing your link:\n{link}\n\nThank you for helping {campaign['org_name']}!")
+    items = ''.join(f'<tr><td style="padding:7px 0;border-bottom:1px solid #2a2418;color:#f4ecdc">{html.escape(n)}</td>'
+                    f'<td style="padding:7px 0;border-bottom:1px solid #2a2418;color:#a79f8f;text-align:right">{"1 entry" if k == 1 else f"{k} entries"}</td>'
+                    f'<td style="padding:7px 0 7px 14px;border-bottom:1px solid #2a2418;color:#f2d084;text-align:right;font-weight:bold">{money(cents)}</td></tr>'
+                    for n, k, cents in rows)
+    html_body = f'''<div style="background:#07080c;padding:32px 12px;font-family:Georgia,serif;color:#f4ecdc">
+<div style="max-width:520px;margin:auto;border:1px solid #6b5426;border-radius:18px;padding:32px;background:#0f1118">
+<p style="letter-spacing:4px;text-transform:uppercase;font-size:11px;color:#d4a64a;margin:0">{html.escape(campaign['title'])}</p>
+<h1 style="font-size:26px;color:#f2d084;margin:8px 0 14px">Thank you, {html.escape(first)}!</h1>
+<p style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#e6dccb">From now on you'll get an email each time someone enters through your personal link. Here's everyone who has entered through it so far, so you can thank them:</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-family:Arial,sans-serif;font-size:14px;margin:8px 0">{items}
+<tr><td style="padding:10px 0;color:#a79f8f" colspan="2">Total raised through your link</td><td style="padding:10px 0 10px 14px;color:#f2d084;text-align:right;font-weight:bold">{money(total)}</td></tr></table>
+<div style="border:1px dashed #d4a64a;border-radius:14px;padding:16px;text-align:center;margin:20px 0">
+<p style="margin:0;font-size:11px;letter-spacing:3px;color:#a79f8f;text-transform:uppercase">Your progress</p>
+<p style="margin:6px 0 0;font-size:34px;color:#f2d084;font-weight:bold">{min(sold, goal) if reward else sold}{f" / {goal}" if reward else ""}</p>
+<p style="margin:4px 0 0;font-family:Arial,sans-serif;color:#f4ecdc">{html.escape(progress)}</p></div>
+<p style="font-family:Arial,sans-serif;font-size:14px;color:#e6dccb">Keep sharing: <a href="{html.escape(link)}" style="color:#f2d084">{html.escape(link)}</a></p>
+<p style="font-family:Arial,sans-serif;font-size:13px;color:#a79f8f;margin-top:22px">{html.escape(campaign['org_name'])}</p>
+</div></div>'''
+    status, err, sent_at = smtp_send(amb['email'], subject, text, html_body)
+    c.execute('INSERT INTO emails(entry_id,to_addr,subject,body_text,body_html,status,error,sent_at) VALUES(?,?,?,?,?,?,?,?)',
+              (None, amb['email'], subject, text, html_body, status, err, sent_at))
+    log(c, 'system', 'ambassador_summary_' + status, to=amb['email'], error=err)
+    if status == 'sent':
+        row = c.execute('SELECT value FROM settings WHERE key=?', (AMB_SUMMARY_KEY,)).fetchone()
+        sent = set(json.loads(row[0]) if row else [])
+        sent.add(amb['email'].strip().lower())
+        c.execute('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', (AMB_SUMMARY_KEY, json.dumps(sorted(sent))))
+    return status
+
+
 def send_staff_notice(connect_fn, notice, entry_id):
     """Send the alert in the background so the donor never waits for it; record it in the outbox."""
     import threading

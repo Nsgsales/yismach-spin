@@ -333,7 +333,7 @@
   /* ambassadors (share-and-earn links) */
   const REWARD = { none: '—', earned: 'Reward due', fulfilled: 'Reward given' };
   async function loadAmb() {
-    const d = await api('/api/admin/ambassadors'); S.amb = d; loadShare(); blastStatus();
+    const d = await api('/api/admin/ambassadors'); S.amb = d; loadShare(); blastStatus(); loadSum();
     $('ambIntro').textContent = `${d.ambassadors.length} personal links. Counts are paid entries made by other people through each link (a person’s own entries don’t count). Donors get a link automatically after they spin; you can also create one here for a volunteer.${d.reward ? ` Public reward: ${d.reward} at ${d.threshold} entries.` : ' No reward is shown publicly.'}`;
     renderAmb();
   }
@@ -418,6 +418,19 @@
   $('blastGo').addEventListener('click', async () => {
     if (!confirm(`Send “${$('blastSubject').value}” to everyone who entered?`)) return;
     try { const r = await api('/api/admin/blast', { method: 'POST', body: blastBody({ confirm: 'SEND' }) }); toast(`Sending to ${r.total}…`); blastStatus(); }
+    catch (err) { toast(err.message, true); }
+  });
+  async function loadSum() {
+    try { const d = await api('/api/admin/ambassador-summaries');
+      $('sumCount').textContent = d.running ? `Sending… ${d.sent + d.failed} of ${d.total} done.`
+        : (d.total ? `Last run: ${d.sent} sent${d.failed ? `, ${d.failed} failed (see Emails)` : ''}. ` : '') + `${d.pending} ${d.pending === 1 ? 'person' : 'people'} to send to.` + (d.smtp ? '' : ' Email sending is not set up.');
+      $('sumGo').disabled = d.running || !d.pending || !d.smtp;
+      if (d.running) setTimeout(loadSum, 3000);
+    } catch (err) { $('sumCount').textContent = err.message; }
+  }
+  $('sumGo').addEventListener('click', async () => {
+    if (!confirm('Email each sharer a list of who entered through their link so far?')) return;
+    try { const r = await api('/api/admin/ambassador-summaries', { method: 'POST', body: { confirm: 'SEND' } }); toast(`Sending to ${r.total}…`); loadSum(); }
     catch (err) { toast(err.message, true); }
   });
   $('ambAdd').addEventListener('click', async () => {

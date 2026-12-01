@@ -854,3 +854,23 @@ def test_link_owner_is_told_when_someone_enters_through_their_link(client, admin
     assert f"bought an entry (${d['amount_cents'] // 100})" in body['body_text']
     assert "You're now at 2 of 10" in body['body_text'] and 'josh@example.com' not in body['body_text'] and '555-0199' not in body['body_text']
     assert 'https://spin.example.org/?ref=' + code in body['body_text']
+
+
+def test_catch_up_summary_lists_past_link_sales_once(client, admin, monkeypatch, tmp_path):
+    monkeypatch.setattr(core, 'SITE_URL', 'https://spin.example.org')
+    admin.put('/api/admin/campaign', json={'referral_reward': 'dinner at Doma', 'referral_threshold': 10}, headers=ADMIN)
+    code = client.post('/api/ambassadors', json={'name': 'Heshy Blumstein', 'email': 'heshy@example.com'}).json['code']
+    client.post('/api/ambassadors', json={'name': 'No Sales', 'email': 'none@example.com'})
+    spin(client, email='heshy@example.com', name='Heshy Blumstein', ref=code)
+    a = spin(client, email='josh@example.com', name='Joshua Teitelbaum', ref=code).json
+    b = spin(client, email='yak@example.com', name='Yakov Josephy', ref=code).json
+    assert admin.get('/api/admin/ambassador-summaries').json['pending'] == 1  # only people with link sales
+    assert admin.post('/api/admin/ambassador-summaries', json={}, headers=ADMIN).status_code == 400
+    c = core.connect(str(tmp_path / 'r.sqlite'))
+    amb = c.execute('SELECT * FROM ambassadors WHERE code=?', (code,)).fetchone()
+    assert core.send_ambassador_summary(c, core.get_campaign(c), amb) == 'logged'
+    txt = c.execute("SELECT body_text FROM emails WHERE subject LIKE 'Thank you!%'").fetchone()[0]
+    assert f"Joshua Teitelbaum: 1 entry ({core.money(round(a['amount'] * 100))})" in txt and f"Yakov Josephy: 1 entry ({core.money(round(b['amount'] * 100))})" in txt
+    assert 'Heshy Blumstein:' not in txt and "You're at 3 of 10" in txt
+    assert f"Total raised through your link: {core.money(round((a['amount'] + b['amount']) * 100))}" in txt
+    c.close()

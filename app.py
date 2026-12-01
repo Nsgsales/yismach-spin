@@ -1013,6 +1013,42 @@ def create_app(db_path=None):
             sold, _ = core.ambassador_stats(c, a)
         return jsonify(ok=True, sold=sold, message=f"{a['name']} now has {sold} ticket{'s' if sold != 1 else ''}.")
 
+    summary_job = {'running': False, 'sent': 0, 'failed': 0, 'total': 0}
+
+    @app.get('/api/admin/ambassador-summaries')
+    def summaries_status():
+        with connect() as c:
+            pending = len(core.summary_recipients(c))
+        return jsonify(pending=pending, smtp=core.smtp_configured(), **summary_job)
+
+    @app.post('/api/admin/ambassador-summaries')
+    def summaries_send():
+        """One catch-up email per link owner listing who entered through their link so far. Each person gets it once."""
+        if (request.get_json(silent=True) or {}).get('confirm') != 'SEND':
+            return jsonify(error='Confirm to send.'), 400
+        if not core.smtp_configured():
+            return jsonify(error='Email sending is not set up (SMTP settings).'), 409
+        if summary_job['running']:
+            return jsonify(error='Already sending.'), 409
+        with connect() as c:
+            ids = [a['id'] for a in core.summary_recipients(c)]
+            core.log(c, actor(), 'ambassador_summaries_started', count=len(ids))
+        summary_job.update(running=True, sent=0, failed=0, total=len(ids))
+
+        def run():
+            try:
+                for aid in ids:
+                    with connect() as c:
+                        a = c.execute('SELECT * FROM ambassadors WHERE id=?', (aid,)).fetchone()
+                        st = core.send_ambassador_summary(c, core.get_campaign(c), a) if a else 'skipped'
+                    summary_job['sent' if st == 'sent' else 'failed'] += 1
+                    time.sleep(1)
+            finally:
+                summary_job['running'] = False
+
+        threading.Thread(target=run, daemon=True).start()
+        return jsonify(ok=True, total=len(ids))
+
     @app.post('/api/admin/ambassadors/<int:aid>/reward')
     def admin_ambassador_reward(aid):
         d = request.get_json(silent=True) or {}
