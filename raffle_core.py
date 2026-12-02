@@ -240,6 +240,12 @@ def init_db(path):
             camp.update(blitz_start='2026-12-01T18:30', blitz_end='2026-12-01T22:00')  # approved blitz: until 10 PM
             c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
             c.execute("INSERT INTO settings(key,value) VALUES('blitz_20261201_restore','1')")
+        if has_entries and not c.execute("SELECT 1 FROM settings WHERE key='half_20261202_on'").fetchone():
+            row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
+            camp = json.loads(row[0]) if row else {}
+            camp.update(half_start='2026-12-02T10:00', half_end='')  # approved: half-price popup from when buy-2-get-1 ends, until switched off
+            c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
+            c.execute("INSERT INTO settings(key,value) VALUES('half_20261202_on','1')")
         row = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='entries'").fetchone()
         if row is None:
             c.execute(ENTRIES_V3)
