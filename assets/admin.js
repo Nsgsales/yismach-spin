@@ -410,7 +410,12 @@
     if ($('blastSubject').value || $('blastMsg').value) return;
     try {
       const st = await (await fetch('/api/status', { cache: 'no-store' })).json();
-      if (!st.blitz_active || $('blastSubject').value || $('blastMsg').value) return;
+      if (!(st.blitz_active || st.bogo_active) || $('blastSubject').value || $('blastMsg').value) return;
+      if (!st.blitz_active) {
+        $('blastSubject').value = '🎁 Next 30 minutes: Buy 1, Get 1 FREE';
+        $('blastMsg').value = "Quick one! For the next 30 minutes only, every spin on the Golden Spin comes with a 2nd entry FREE. Spin once and we add another entry automatically: two chances to win a year of fine dining, for the price of one.\n\nWhether you've already entered or not, now's the time. Good luck!";
+        blastStatus(); return;
+      }
       $('blastSubject').value = '⚡ Next 3 hours: every spin HALF PRICE';
       $('blastMsg').value = "We're doing something special tonight to push the Golden Spin over the top. For the next 3 hours, every spin is half price, and if you buy 2 we'll add a 3rd entry free.\n\nWhether you've already entered or not, this is the best time to spin. Good luck!";
       blastStatus();
