@@ -85,7 +85,7 @@ DEFAULT_CAMPAIGN = {
     "end_at": "",
     "sales_paused": False,
     # Buy 2 get 1 free: during this window (New York time) every 2 paid online entries earn a free bonus entry.
-    "promo_start": "2026-12-01T09:30", "promo_end": "2026-12-02T10:00",
+    "promo_start": "2026-12-01T09:30", "promo_end": "2026-12-02T10:00", "promo_buy": 2,  # buy N paid, get 1 free
     # Half-price second spin: right after a full-price spin, a 90-second offer to spin again and pay half the number.
     # New York time; a blank end keeps it running until it is turned off.
     "half_start": "", "half_end": "",
@@ -128,7 +128,7 @@ DEFAULT_CAMPAIGN = {
 
 PUBLIC_CAMPAIGN_KEYS = ["org_name", "presents", "title", "subtitle", "headline", "intro", "tagline", "prize_title",
                         "prize_description", "dining_each", "prize_items", "progress_min", "prize_image", "reveal_image", "reveal_caption", "hero_images", "hero_source", "referral_enabled", "referral_threshold", "referral_reward", "referral_terms", "music_source", "music_autostart", "music_youtube", "music_title", "music_url", "restaurants", "transport", "winners", "drawing_date",
-                        "start_at", "end_at", "promo_start", "promo_end", "half_start", "half_end", "blitz_start", "blitz_end", "prizes_confirmed", "share_text",
+                        "start_at", "end_at", "promo_start", "promo_end", "promo_buy", "half_start", "half_end", "blitz_start", "blitz_end", "prizes_confirmed", "share_text",
                         "org_legal_name", "org_nonprofit_status", "org_ein", "org_address", "org_email", "org_phone",
                         "campaign_purpose", "campaign_number", "rules_version", "free_entry_enabled", "min_age",
                         "eligible_regions", "entries_per_person", "mailin_per_person", "prize_arv", "winner_info", "drawing_method"]
@@ -698,7 +698,7 @@ def render_email(campaign, entry, link=None, group=None):
     group = group or [entry]
     amount = 'Free entry (no donation)' if entry['status'] == 'free' else money(sum(e['amount_cents'] for e in group))
     if entry['status'] == 'free' and 'package' in entry.keys() and entry['package'] == BONUS_PACKAGE:
-        amount = 'Free bonus entry (buy 2, get 1 free)'
+        amount = f'Free bonus entry ({promo_label(campaign)})'
     pkg = entry['package'] if 'package' in entry.keys() else 'spin'
     if (pkg in PACKAGES or pkg in OFFLINE_PACKAGES or pkg == HALF_PACKAGE) and entry['status'] != 'free':
         amount += f" ({PACKAGE_LABELS[pkg]})"
@@ -786,6 +786,18 @@ def blitz_recently_ended(campaign):
     return 0 <= (datetime.now(TZ) - end).total_seconds() < BLITZ_GRACE_SECONDS
 
 
+def promo_buy(campaign):
+    """How many paid spins earn one free bonus entry (2 = buy 2 get 1, 1 = buy 1 get 1)."""
+    try:
+        return min(max(int(campaign.get('promo_buy') or 2), 1), 10)
+    except (TypeError, ValueError):
+        return 2
+
+
+def promo_label(campaign):
+    return f'buy {promo_buy(campaign)}, get 1 free'
+
+
 def promo_paid(c, campaign, email):
     """Paid online entries this person bought during the promotion."""
     w = promo_window(campaign)
@@ -802,7 +814,7 @@ def bonus_owed(c, campaign, email):
         return 0
     given = c.execute("SELECT COUNT(*) FROM entries WHERE package=? AND lower(email)=lower(?) AND created>=?",
                       (BONUS_PACKAGE, email, w[0])).fetchone()[0]
-    return max(promo_paid(c, campaign, email) // 2 - given, 0)
+    return max(promo_paid(c, campaign, email) // promo_buy(campaign) - given, 0)
 
 
 def purchase_group(c, entry):
@@ -1315,7 +1327,7 @@ def validate_campaign(data, current):
     for k in ('referral_reward', 'referral_terms'):
         if k in data:
             out[k] = str(data[k] or '').strip()[:600]
-    for k, lo, hi in (('min_age', 13, 99), ('entries_per_person', 0, 1000), ('mailin_per_person', 0, 1000), ('claim_days', 1, 365), ('referral_threshold', 1, 360), ('progress_min', 0, 5000)):
+    for k, lo, hi in (('min_age', 13, 99), ('entries_per_person', 0, 1000), ('promo_buy', 1, 10), ('mailin_per_person', 0, 1000), ('claim_days', 1, 365), ('referral_threshold', 1, 360), ('progress_min', 0, 5000)):
         if k in data:
             try:
                 v = int(data[k])

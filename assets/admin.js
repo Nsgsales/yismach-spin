@@ -230,8 +230,9 @@
         <label>Show the “entries claimed” bar from<input type="number" min="0" data-k="progress_min"><p class="help">Hidden until this many entries are claimed, so early numbers don’t look small.</p></label>
         <label>Entries open<input type="datetime-local" data-k="start_at"></label>
         <label>Entries close<input type="datetime-local" data-k="end_at"></label>
-        <label>Buy 2 get 1 free: starts<input type="datetime-local" data-k="promo_start"><p class="help">Every 2 paid online entries in this window earn a free bonus entry. Clear both to turn it off.</p></label>
-        <label>Buy 2 get 1 free: ends<input type="datetime-local" data-k="promo_end"></label>
+        <label>Free-entry promo: buy how many to get 1 free<input type="number" min="1" max="10" data-k="promo_buy"><p class="help">2 = buy 2 get 1 free. 1 = buy 1 get 1 free.</p></label>
+        <label>Free-entry promo: starts<input type="datetime-local" data-k="promo_start"><p class="help">Every paid online entry (or every 2, per the setting above) in this window earns a free bonus entry. Clear both to turn it off.</p></label>
+        <label>Free-entry promo: ends<input type="datetime-local" data-k="promo_end"></label>
         <label>Half-price 2nd spin: starts<input type="datetime-local" data-k="half_start"><p class="help">Right after a full-price spin, the donor gets 90 seconds to spin again and pay half their number. Clear the start to turn it off.</p></label>
         <label>Half-price 2nd spin: ends<input type="datetime-local" data-k="half_end"><p class="help">Leave blank to keep it running.</p></label></div>
         <p class="help" id="grossHelp"></p>
@@ -325,7 +326,7 @@
     body.prize_image = imgVal('prize_image'); body.reveal_image = imgVal('reveal_image'); body.hero_images = [0,1,2,3,4,5,6,7].map(i => imgVal(`hs:${i}`)).filter(Boolean); body.prize_items = $('prizeItemsF').value.split('\n'); transport.logo = imgVal('t:logo'); transport.image = imgVal('t:image');
     body.transport = transport; body.restaurants = S.rest; body.music_url = S.musicUrl || ''; body.winners = parseInt(body.winners, 10) || 1;
     body.unit_price_cents = Math.round(parseFloat($('unitPrice').value) * 100);
-    for (const k of ['min_age', 'entries_per_person', 'mailin_per_person', 'claim_days', 'referral_threshold', 'progress_min']) { body[k] = parseInt(body[k], 10); if (Number.isNaN(body[k])) delete body[k]; }
+    for (const k of ['min_age', 'entries_per_person', 'mailin_per_person', 'promo_buy', 'claim_days', 'referral_threshold', 'progress_min']) { body[k] = parseInt(body[k], 10); if (Number.isNaN(body[k])) delete body[k]; }
     try {
       const newMax = parseInt($('maxTickets').value, 10);
       if (newMax !== S.maxLoaded) await api('/api/admin/settings', { method: 'POST', body: { max_tickets: newMax } });

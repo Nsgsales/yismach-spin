@@ -484,13 +484,17 @@ const PROMO_TEXT = {
   b2g1: { gift: '🎁', h: 'Buy 2, get 1 FREE', s: '24 hours only', k: '24 hours only', hh: 'Buy 2,<br><em>get 1 FREE</em>',
     p: 'Spin the dreidel twice and we add a <b>3rd entry free</b>, automatically. Three chances to win, for the price of two.',
     note: '🎁 <b>24 hours only:</b> buy 2, get a 3rd entry free. It’s added automatically after your 2nd.' },
+  bogo: { gift: '🎁', h: 'Buy 1, get 1 FREE', s: 'Next 60 minutes only', k: '60 minutes only', hh: 'Buy 1,<br><em>get 1 FREE</em>',
+    p: 'Spin the dreidel once and we add a <b>2nd entry free</b>, automatically. Two chances to win, for the price of one.',
+    note: '🎁 <b>60 minutes only:</b> buy 1, get a 2nd entry free. It’s added automatically.' },
   blitz: { gift: '⚡', h: 'Every spin HALF PRICE', s: 'Next 3 hours + buy 2, get 1 free', k: 'Next 3 hours only', hh: 'Every spin<br><em>HALF PRICE</em>',
     p: 'Land on 118? Pay just <b>$59</b>. Land on 108? Just <b>$54</b>.<br>Plus buy 2 and we add a <b>3rd entry free</b>.',
     note: '⚡ <b>Half-price blitz:</b> you pay half your number. Buy 2 and get a 3rd entry free.' },
 };
 function promoPop(c) {
   state.blitz = !!c.blitz_active;
-  const t = PROMO_TEXT[c.blitz_active ? 'blitz' : 'b2g1'];
+  state.promoBuy = c.promo_buy || 2;
+  const t = PROMO_TEXT[c.blitz_active ? 'blitz' : state.promoBuy === 1 ? 'bogo' : 'b2g1'];
   $('pbGift').textContent = t.gift; $('pbH').textContent = t.h; $('pbS').textContent = t.s;
   $('ppGift').textContent = t.gift; $('ppK').textContent = t.k; $('pp-h').innerHTML = t.hh; $('ppP').innerHTML = t.p; $('promoNote').innerHTML = t.note;
   $('ppClock').hidden = false; $('ppGoT').textContent = 'Spin now'; state.nudge = false;
@@ -864,7 +868,7 @@ function reveal(d) {
   } else { st.classList.add('warn'); st.textContent = 'Your number is held, but the payment didn’t go through. Our team will contact you to complete it.'; }
   const rb = $('rBonus'), bonus = d.bonus || [];
   rb.hidden = !(bonus.length || (d.promo && d.promo.one_more));
-  rb.innerHTML = bonus.length ? `🎁 <b>Bonus!</b> Buy 2, get 1 free: you also got entry <b>#${bonus.join(' & #')}</b>, free. It’s in your email too.`
+  rb.innerHTML = bonus.length ? `🎁 <b>Bonus!</b> Buy ${(d.promo && d.promo.buy) || 2}, get 1 free: you also got entry <b>#${bonus.join(' & #')}</b>, free. It’s in your email too.`
     : '🎁 <b>Spin once more</b> and get a 3rd entry <b>FREE</b>!';
   if (d.blitz) {
     rb.hidden = false;

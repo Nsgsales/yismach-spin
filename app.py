@@ -305,7 +305,7 @@ def create_app(db_path=None):
                            confirmation=', '.join(core.confirmation_code(e['number']) for e in group), authorization_id=entry['authorization_id'],
                            payment_status=entry['status'], payment_mode=core.PAYMENT_MODE, simulated=not is_stripe, processor=gateway.name,
                            email_status=entry_email_status(entry['id']), title=camp['title'],
-                           bonus=bonus, promo=dict(active=promo, one_more=promo and paid_today % 2 == 1),
+                           bonus=bonus, promo=dict(active=promo, buy=core.promo_buy(camp), one_more=promo and core.promo_buy(camp) > 1 and paid_today % core.promo_buy(camp) == core.promo_buy(camp) - 1),
                            half_offer=offer or None, blitz=entry['package'] == 'spin' and entry['amount_cents'] < entry['number'] * int(camp['unit_price_cents']),
                            full_number_amount=core.money(entry['number'] * int(camp['unit_price_cents'])))
 
@@ -328,9 +328,9 @@ def create_app(db_path=None):
                                              consent_text,rules_version,campaign_number,marketing_opt_in,payment_mode,package,notes)
                                            VALUES(?,?,?,?,?,0,'free','free',?,?,?,?,?,?,?,?)''',
                                          (n, name, email, phone, f'{rid}-bonus{k + 1}', core.now_iso(),
-                                          'Free bonus entry: buy 2 get 1 free promotion. Eligibility and Official Rules accepted.',
+                                          f'Free bonus entry: {core.promo_label(camp)} promotion. Eligibility and Official Rules accepted.',
                                           camp.get('rules_version'), camp.get('campaign_number'), marketing, core.PAYMENT_MODE,
-                                          core.BONUS_PACKAGE, 'Buy 2 get 1 free'))
+                                          core.BONUS_PACKAGE, core.promo_label(camp).capitalize()))
                         bonus.append(n)
                         new_ids.append(cur.lastrowid)
                         core.log(c3, 'system', 'bonus_entry_awarded', entry_id=cur.lastrowid, number=n, email=email)
@@ -604,7 +604,7 @@ def create_app(db_path=None):
                 r['amount'] = r['amount_cents'] / 100
                 r['package_label'] = core.PACKAGE_LABELS.get(r['package'], 'Spin') if r['method'] != 'free' else 'Free'
                 if r['package'] == core.BONUS_PACKAGE:
-                    r['package_label'] = 'Bonus: buy 2 get 1 free'
+                    r['package_label'] = 'Bonus: free entry (' + (r.get('notes') or 'promotion') + ')'
                 if r['package'] in core.OFFLINE_PACKAGES and r['capture_id']:
                     r['package_label'] = r['capture_id']
                 last = c.execute('SELECT status FROM emails WHERE entry_id=? ORDER BY id DESC LIMIT 1', (r['id'],)).fetchone()
