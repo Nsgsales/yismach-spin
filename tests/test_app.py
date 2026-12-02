@@ -23,6 +23,7 @@ def no_promo(monkeypatch):
     monkeypatch.setitem(core.DEFAULT_CAMPAIGN, 'blitz_start', '')
     monkeypatch.setitem(core.DEFAULT_CAMPAIGN, 'blitz_end', '')
     monkeypatch.setattr(core, 'HALF_GO_LIVE', '')
+    monkeypatch.setattr(core, 'BOGO_END', '')
 
 
 @pytest.fixture

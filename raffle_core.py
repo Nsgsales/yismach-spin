@@ -240,6 +240,14 @@ def init_db(path):
             camp.update(blitz_start='2026-12-01T18:30', blitz_end='2026-12-01T22:00')  # approved blitz: until 10 PM
             c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
             c.execute("INSERT INTO settings(key,value) VALUES('blitz_20261201_restore','1')")
+        if BOGO_END and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='bogo_20261202'").fetchone():
+            row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
+            camp = json.loads(row[0]) if row else {}
+            start = datetime.now(TZ).strftime('%Y-%m-%dT%H:%M')
+            if start < BOGO_END:  # approved: buy 1 get 1 from this deploy until 7 PM
+                camp.update(promo_buy=1, promo_start=start, promo_end=BOGO_END)
+                c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
+            c.execute("INSERT INTO settings(key,value) VALUES('bogo_20261202','1')")
         if HALF_GO_LIVE and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='half_20261202_on'").fetchone():
             row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
             camp = json.loads(row[0]) if row else {}
@@ -1222,6 +1230,7 @@ def mailin_count(c, email, name, street, zip_code):
                      (BONUS_PACKAGE, email, name, street, zip_code)).fetchone()[0]
 
 
+BOGO_END = '2026-12-02T19:00'  # buy 1 get 1 runs from the deploy until then
 HALF_GO_LIVE = '2026-12-02T10:00'  # approved start of the half-price popup (one-time setter in init_db)
 
 
