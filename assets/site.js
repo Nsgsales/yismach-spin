@@ -497,7 +497,9 @@ function promoPop(c) {
   const t = PROMO_TEXT[c.blitz_active ? 'blitz' : state.promoBuy === 1 ? 'bogo' : 'b2g1'];
   $('pbGift').textContent = t.gift; $('pbH').textContent = t.h; $('pbS').textContent = t.s;
   $('ppGift').textContent = t.gift; $('ppK').textContent = t.k; $('pp-h').innerHTML = t.hh; $('ppP').innerHTML = t.p; $('promoNote').innerHTML = t.note;
-  $('ppClock').hidden = false; $('ppGoT').textContent = 'Spin now'; state.nudge = false;
+  const noClock = !c.blitz_active && state.promoBuy === 1;  // buy 1 get 1: no countdown shown
+  $('ppClock').style.display = noClock ? 'none' : ''; $('pbLeft').style.display = noClock ? 'none' : '';
+  $('ppGoT').textContent = 'Spin now'; state.nudge = false;
   $$('[data-promo]').forEach(el => { el.hidden = !(c.promo_active || c.blitz_active); });
   const endIso = c.blitz_active ? c.blitz_ends_at : c.promo_ends_at;
   const end = endIso ? Date.parse(endIso) : 0;
