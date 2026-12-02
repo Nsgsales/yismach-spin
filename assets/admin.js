@@ -244,7 +244,7 @@
       <fieldset><legend>Giveaway rules</legend><div class="fgrid">
         ${F('Campaign identification number', 'campaign_number', 'text', 'Required on every mail-in entry.')}${F('Rules version', 'rules_version', 'text', 'Recorded with every entry’s consent. Change it whenever the rules change.')}
         ${F('Minimum age', 'min_age', 'number')}${F('Eligible locations', 'eligible_regions', 'text', 'e.g. the State of New York, as approved by counsel')}
-        ${F('Entries per person (0 = no limit)', 'entries_per_person', 'number', 'Applies equally to donation and free entries.')}${F('Days for winner to respond', 'claim_days', 'number')}
+        ${F('Entries per person (0 = no limit)', 'entries_per_person', 'number', 'Applies equally to donation and free entries.')}${F('Free mail-in entries per person (0 = no limit)', 'mailin_per_person', 'number', 'Same email, or same name and street address.')}${F('Days for winner to respond', 'claim_days', 'number')}
         ${F('Drawing procedure', 'drawing_method', 'text', 'e.g. conducted live and in public view at …')}${F('County for disputes (New York)', 'governing_county')}
         ${F('Prize approximate retail value (ARV)', 'prize_arv')}</div>
         <div class="fgrid" style="margin-top:14px">${F('Excluded people', 'exclusions', 'textarea', 'Blank uses the standard exclusion (sponsor staff, volunteers and their families).')}${F('Gift card conditions', 'prize_terms', 'textarea', 'Issuer, face values, expiration dates, reservations, transportation credit terms, geographic limits.')}${F('Source of the prizes', 'prize_source', 'textarea')}${F('Record retention (privacy policy)', 'privacy_retention', 'textarea')}</div>
@@ -325,7 +325,7 @@
     body.prize_image = imgVal('prize_image'); body.reveal_image = imgVal('reveal_image'); body.hero_images = [0,1,2,3,4,5,6,7].map(i => imgVal(`hs:${i}`)).filter(Boolean); body.prize_items = $('prizeItemsF').value.split('\n'); transport.logo = imgVal('t:logo'); transport.image = imgVal('t:image');
     body.transport = transport; body.restaurants = S.rest; body.music_url = S.musicUrl || ''; body.winners = parseInt(body.winners, 10) || 1;
     body.unit_price_cents = Math.round(parseFloat($('unitPrice').value) * 100);
-    for (const k of ['min_age', 'entries_per_person', 'claim_days', 'referral_threshold', 'progress_min']) { body[k] = parseInt(body[k], 10); if (Number.isNaN(body[k])) delete body[k]; }
+    for (const k of ['min_age', 'entries_per_person', 'mailin_per_person', 'claim_days', 'referral_threshold', 'progress_min']) { body[k] = parseInt(body[k], 10); if (Number.isNaN(body[k])) delete body[k]; }
     try {
       const newMax = parseInt($('maxTickets').value, 10);
       if (newMax !== S.maxLoaded) await api('/api/admin/settings', { method: 'POST', body: { max_tickets: newMax } });

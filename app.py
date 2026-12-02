@@ -853,6 +853,11 @@ def create_app(db_path=None):
             if core.limit_reached(c, camp, f['email']):
                 c.rollback()
                 return jsonify(error='This person has already reached the per-person entry limit.'), 409
+            mlim = int(camp.get('mailin_per_person') or 0)
+            if mlim and core.mailin_count(c, f['email'], name, f['street'], f['zip']) >= mlim:
+                c.rollback()
+                return jsonify(error=f'This person already has {mlim} free mail-in entr{"y" if mlim == 1 else "ies"}, the limit per person. '
+                                     'This one is void; keep the form on file.'), 409
             same = c.execute('''SELECT number FROM entries WHERE method='free' AND status='free' AND lower(name)=lower(?)
                                  AND lower(street)=lower(?) AND zip=? AND received_at=?''', (name, f['street'], f['zip'], f['received_at'])).fetchone()
             if same and d.get('allow_duplicate') is not True:

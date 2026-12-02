@@ -22,6 +22,7 @@ def no_promo(monkeypatch):
     monkeypatch.setitem(core.DEFAULT_CAMPAIGN, 'half_start', '')
     monkeypatch.setitem(core.DEFAULT_CAMPAIGN, 'blitz_start', '')
     monkeypatch.setitem(core.DEFAULT_CAMPAIGN, 'blitz_end', '')
+    monkeypatch.setattr(core, 'HALF_GO_LIVE', '')
 
 
 @pytest.fixture
@@ -429,6 +430,9 @@ def test_free_entry_joins_same_pool_and_drawing(client, admin):
     # same request id is idempotent; identical envelope needs confirmation
     again = free_body(request_id=str(uuid.uuid4()))
     assert admin.post('/api/admin/free-entries', json=again, headers=ADMIN).status_code == 409
+    r = admin.post('/api/admin/free-entries', json=dict(again, allow_duplicate=True, email='other@example.com'), headers=ADMIN)
+    assert r.status_code == 409 and 'limit per person' in r.json['error']  # one free mail-in entry per person (name + address)
+    admin.put('/api/admin/campaign', json={'mailin_per_person': 0}, headers=ADMIN)
     assert admin.post('/api/admin/free-entries', json=dict(again, allow_duplicate=True), headers=ADMIN).status_code == 200
     # unsigned forms are rejected
     assert admin.post('/api/admin/free-entries', json=free_body(signed=False), headers=ADMIN).status_code == 400

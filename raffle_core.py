@@ -103,7 +103,7 @@ DEFAULT_CAMPAIGN = {
     "eligible_regions": "the 50 United States and the District of Columbia",
     "exclusions": ("Individuals directly responsible for administering the Giveaway or selecting the winner, and their immediate "
                    "family members (spouse, parents, children, siblings) and household members, are not eligible."),
-    "entries_per_person": 0, "prize_arv": "$4,500 (preliminary)",
+    "entries_per_person": 0, "mailin_per_person": 1, "prize_arv": "$4,500 (preliminary)",
     "prize_terms": ("Final gift card terms, including the issuer, expiration dates and any reservation requirements for each "
                     "restaurant, will be published on this page before the drawing."),
     "prize_source": ("The prize gift cards are purchased by the Sponsor or contributed by sponsors. The final source of each "
@@ -131,7 +131,7 @@ PUBLIC_CAMPAIGN_KEYS = ["org_name", "presents", "title", "subtitle", "headline",
                         "start_at", "end_at", "promo_start", "promo_end", "half_start", "half_end", "blitz_start", "blitz_end", "prizes_confirmed", "share_text",
                         "org_legal_name", "org_nonprofit_status", "org_ein", "org_address", "org_email", "org_phone",
                         "campaign_purpose", "campaign_number", "rules_version", "free_entry_enabled", "min_age",
-                        "eligible_regions", "entries_per_person", "prize_arv", "winner_info", "drawing_method"]
+                        "eligible_regions", "entries_per_person", "mailin_per_person", "prize_arv", "winner_info", "drawing_method"]
 
 APPROVAL_STATES = ('not_started', 'in_review', 'approved')
 LEGAL_TEXT_KEYS = ['org_legal_name', 'org_nonprofit_status', 'org_ein', 'org_address', 'org_email', 'org_phone',
@@ -240,10 +240,10 @@ def init_db(path):
             camp.update(blitz_start='2026-12-01T18:30', blitz_end='2026-12-01T22:00')  # approved blitz: until 10 PM
             c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
             c.execute("INSERT INTO settings(key,value) VALUES('blitz_20261201_restore','1')")
-        if has_entries and not c.execute("SELECT 1 FROM settings WHERE key='half_20261202_on'").fetchone():
+        if HALF_GO_LIVE and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='half_20261202_on'").fetchone():
             row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
             camp = json.loads(row[0]) if row else {}
-            camp.update(half_start='2026-12-02T10:00', half_end='')  # approved: half-price popup from when buy-2-get-1 ends, until switched off
+            camp.update(half_start=HALF_GO_LIVE, half_end='')  # approved: half-price popup from when buy-2-get-1 ends, until switched off
             c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
             c.execute("INSERT INTO settings(key,value) VALUES('half_20261202_on','1')")
         row = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='entries'").fetchone()
@@ -1203,6 +1203,16 @@ def package_of(value):
     return v if v in PACKAGES or v == HALF_PACKAGE else 'spin'
 
 
+def mailin_count(c, email, name, street, zip_code):
+    """Free mail-in entries already registered for this person: same email, or same name at the same street address and ZIP."""
+    return c.execute("""SELECT COUNT(*) FROM entries WHERE method='free' AND status='free' AND COALESCE(package,'')!=?
+                        AND (lower(email)=lower(?) OR (lower(name)=lower(?) AND lower(street)=lower(?) AND zip=?))""",
+                     (BONUS_PACKAGE, email, name, street, zip_code)).fetchone()[0]
+
+
+HALF_GO_LIVE = '2026-12-02T10:00'  # approved start of the half-price popup (one-time setter in init_db)
+
+
 def half_active(campaign, at=None):
     """Is the half-price second-spin offer switched on right now?"""
     try:
@@ -1305,7 +1315,7 @@ def validate_campaign(data, current):
     for k in ('referral_reward', 'referral_terms'):
         if k in data:
             out[k] = str(data[k] or '').strip()[:600]
-    for k, lo, hi in (('min_age', 13, 99), ('entries_per_person', 0, 1000), ('claim_days', 1, 365), ('referral_threshold', 1, 360), ('progress_min', 0, 5000)):
+    for k, lo, hi in (('min_age', 13, 99), ('entries_per_person', 0, 1000), ('mailin_per_person', 0, 1000), ('claim_days', 1, 365), ('referral_threshold', 1, 360), ('progress_min', 0, 5000)):
         if k in data:
             try:
                 v = int(data[k])

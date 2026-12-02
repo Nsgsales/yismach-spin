@@ -52,6 +52,7 @@ def context(camp, info, site_url=''):
         arv=ph(camp.get('prize_arv'), 'Total approximate retail value of the prize'),
         winners=int(camp.get('winners') or 1), claim=int(camp.get('claim_days') or 14),
         site=site_url or '[[Website address]]', free=bool(camp.get('free_entry_enabled')),
+        mailin=int(camp.get('mailin_per_person') or 0),
     )
 
 
@@ -72,6 +73,15 @@ def custom(text):
     return sections
 
 
+def mailin_limit_text(x):
+    m = x.get('mailin') or 0
+    if not m:
+        return ''
+    return (f' Limit {"one" if m == 1 else m} free mail-in entr{"y" if m == 1 else "ies"} per person (same name and address, or same '
+            f'email address) for this campaign, effective December 2, 2026. An envelope containing more than one entry form counts as '
+            f'one entry, and additional free entries from the same person are void.')
+
+
 def free_entry_steps(x):
     return [
         f'To enter without making a donation, hand-print the following on the official mail-in entry form (download below) or on a plain '
@@ -80,7 +90,7 @@ def free_entry_steps(x):
         f'Official Rules.',
         f'Mail it in a stamped envelope to: {x["org"]}, Attn: {x["title"]} Free Entry, {x["addr"]}.',
         f'Mail-in entries must be received during the Entry Period: by {x["end"]}, or before all {x["n"]} entries have been issued, '
-        f'whichever comes first. Entries can fill before the deadline, so mail early. One entry per envelope.',
+        f'whichever comes first. Entries can fill before the deadline, so mail early. One entry per envelope.' + mailin_limit_text(x),
         'Each eligible free entry is assigned a random, unused entry number from the same pool as donation entries and confirmed by email. '
         'Free entries and donation entries are placed in the same drawing and are treated equally.',
         'Entries that are incomplete, illegible, late, mechanically reproduced, or missing the campaign identification number are void.',
@@ -90,7 +100,9 @@ def free_entry_steps(x):
 def rules_sections(camp, x):
     lim = int(camp.get('entries_per_person') or 0)
     limit = (f'Limit: {lim} entr{"y" if lim == 1 else "ies"} per person for this campaign, regardless of entry method.' if lim else
-             f'There is no per-person limit other than the {x["n"]}-entry maximum; each free entry must be mailed separately.')
+             f'There is no per-person limit on donation entries other than the {x["n"]}-entry maximum; each free entry must be mailed separately.')
+    if x.get('mailin'):
+        limit += mailin_limit_text(x)
     prize_lines = ' '.join(f'{i}' for i in camp.get('prize_items') or [])
     rest = ', '.join(r['name'] for r in camp.get('restaurants') or [])
     exclusions = camp.get('exclusions') or (
@@ -357,7 +369,7 @@ def free_entry_pdf(camp, info):
     pdf.set_xy(M, y)
     pdf.multi_cell(W - 2 * M, 12, _latin(
         f'Open to legal residents of {x["regions"]}, age {x["age"]}+. Print this form, complete every field in ink, sign it, and mail '
-        f'it to the address below. One entry per envelope. Entries must be received by {x["end"]}, or before all {x["n"]} entries '
+        f'it to the address below. One entry per envelope{", one free entry per person" if x.get("mailin") == 1 else ""}. Entries must be received by {x["end"]}, or before all {x["n"]} entries '
         f'have been issued, whichever comes first.'), align='C')
 
     y = 290
