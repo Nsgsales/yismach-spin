@@ -70,6 +70,7 @@
       </ul>
       <div class="hero-actions">
         <button class="promo promo-big" type="button" data-promo data-open-checkout hidden><span class="pb-gift" id="pbGift" aria-hidden="true">🎁</span><span><b class="pb-h" id="pbH">Buy 2, get 1 FREE</b><span class="pb-s"><span id="pbS">24 hours only</span><span id="pbLeft"> · ends in <b data-promo-left>24h</b></span></span></span></button>
+        <button class="promo promo-big dreidel-big" type="button" id="dreidelBtn" hidden><span class="pb-gift" aria-hidden="true">🕎</span><span><b class="pb-h" id="dbH">Chanukah gift: spin the dreidel FREE</b><span class="pb-s" id="dbS">Everyone gets a spin · win up to a FREE ticket</span></span></button>
         <button class="cta" id="cta" type="button" data-open-checkout><span>Spin the Dreidel</span></button>
         <p class="avail"><strong id="remaining">—</strong> of <span class="maxT">360</span> entries left<br><span>Enter for as little as <b data-unit>$1</b>, or choose a fixed price of <b>$180</b></span></p>
         <div class="claimed" id="claimed" hidden><div class="cl-bar"><i id="clBar"></i></div><p><b id="clN">0</b> of <span class="maxT">360</span> entries claimed</p></div>
@@ -216,6 +217,7 @@
         <label class="pkg"><input type="radio" name="pkg" value="spin" checked><span><b>Spin the dreidel</b><em>Your number is your donation: <span data-unit>$1</span> – <span class="maxPriceT">$360</span></em></span></label>
         <label class="pkg"><input type="radio" name="pkg" value="chai"><span><b>Fixed price · $180</b><em>1 entry at a flat price</em></span></label>
       </fieldset>
+      <p class="promo small" hidden id="dreidelNote"></p>
       <p class="promo small" data-promo hidden id="promoNote">🎁 <b>24 hours only:</b> buy 2, get a 3rd entry free. It’s added automatically after your 2nd.</p>
       <p class="hint">Your entry number is emailed to you.</p>
       <button class="cta" type="button" id="next"><span>Continue</span></button>
@@ -286,6 +288,45 @@
     <button class="cta rh-go" type="button" id="rhGo"><span>Yes! Spin again at half price</span></button>
     <p class="rh-card" id="rhCard" hidden></p>
     <p class="rh-note">This offer disappears when the timer ends or you close it.</p>
+  </div>
+</div>
+
+<div class="promo-pop dreidel-pop" id="dreidelPop" hidden role="dialog" aria-modal="true" aria-labelledby="dp-h">
+  <div class="pp-card dp-card">
+    <button class="pp-x" type="button" data-dp-close aria-label="Close">×</button>
+    <div id="dpIntro">
+      <div class="pp-gift" aria-hidden="true">🕎</div>
+      <p class="pp-k">Chanukah gift · free for everyone</p>
+      <h2 id="dp-h" class="pp-h dp-h">Spin the<br><em>Chanukah dreidel</em></h2>
+      <p class="pp-p">Everyone gets <b>one free spin</b>. Where will it land?</p>
+      <ul class="dp-prizes">
+        <li><span class="dp-l">נ</span><b>Nun</b><em>20% off your spin</em></li>
+        <li><span class="dp-l">ה</span><b>Hei</b><em>50% off your spin</em></li>
+        <li><span class="dp-l">ש</span><b>Shin</b><em>Buy 1, get 1 FREE</em></li>
+        <li class="dp-top"><span class="dp-l">ג</span><b>Gimel</b><em>A FREE ticket!</em></li>
+      </ul>
+      <form id="dpForm" class="dp-form" novalidate>
+        <input id="dpName" autocomplete="name" maxlength="120" placeholder="Full name" aria-label="Full name">
+        <input id="dpEmail" type="email" autocomplete="email" inputmode="email" maxlength="254" placeholder="Email" aria-label="Email">
+        <label class="consent"><input type="checkbox" id="dpRules"><span>I am at least <span class="minAge">18</span>, eligible under the <a href="/rules" target="_blank">Official Rules</a>, and I agree to them and the <a href="/privacy" target="_blank">Privacy Policy</a>.</span></label>
+        <p class="err" id="dpErr" role="alert"></p>
+        <button class="cta pp-go" type="submit" id="dpGo"><span>Spin the dreidel · FREE</span></button>
+      </form>
+      <p class="dp-odds" id="dpOdds"></p>
+    </div>
+    <div id="dpSpin" hidden>
+      <p class="pp-k">Spinning…</p>
+      <div class="dp-stage" aria-hidden="true"><div class="dp-dreidel" id="dpDreidel"><i class="dp-handle"></i><b id="dpFace">נ</b><i class="dp-tip"></i></div><div class="dp-shadow"></div></div>
+    </div>
+    <div id="dpResult" hidden>
+      <p class="pp-k" id="dpRk">It landed on</p>
+      <div class="dp-big" id="dpBig">ה</div>
+      <h2 class="pp-h dp-h" id="dpRh">Hei!</h2>
+      <p class="pp-p" id="dpRp"></p>
+      <div class="pp-clock" id="dpClock"><span>Use it within</span><b id="dpLeft">2:00:00</b></div>
+      <button class="cta pp-go" type="button" id="dpUse"><span id="dpUseT">Use my prize · spin now</span></button>
+      <button class="link pp-later" type="button" data-dp-close>Later</button>
+    </div>
   </div>
 </div>
 

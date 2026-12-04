@@ -97,6 +97,21 @@ def free_entry_steps(x):
     ]
 
 
+def dreidel_rules(camp):
+    """Official Rules paragraph for the Chanukah dreidel, shown while one is scheduled."""
+    if not (camp.get('dreidel_start') and camp.get('dreidel_end')):
+        return []
+    odds = '; '.join(f'{v[3]}: {v[4].replace("your spin", "the next online spin")}, {v[0]}% chance'
+                     for k, v in core.DREIDEL_PRIZES.items())
+    hours = core.DREIDEL_PRIZE_SECONDS // 3600
+    return [f'(c) Chanukah dreidel. From {fmt_dt(camp["dreidel_start"])} to {fmt_dt(camp["dreidel_end"])}, anyone '
+            f'eligible may spin a free online dreidel once per email address; no donation is needed to spin. The dreidel lands at random on one '
+            f'letter: {odds}. A Gimel free entry is issued at once, from the same pool, and is treated like every other entry. '
+            f'Nun, Hei and Shin prizes apply to one online random-number entry made with the same email within {hours} hours of the spin, '
+            f'cannot be combined with other offers, have no cash value and are not transferable. A Shin prize adds one free entry after that '
+            f'donation is completed. Using multiple email addresses or identities to spin again voids the prizes and entries involved.']
+
+
 def rules_sections(camp, x):
     lim = int(camp.get('entries_per_person') or 0)
     limit = (f'Limit: {lim} entr{"y" if lim == 1 else "ies"} per person for this campaign, regardless of entry method.' if lim else
@@ -140,6 +155,7 @@ def rules_sections(camp, x):
             'The option you choose does not affect the odds of any entry.',
             ('(b) Free entry. ' + ' '.join(free_entry_steps(x))) if free else '(b) [[Free entry method to be confirmed by counsel.]]',
             limit,
+            *dreidel_rules(camp),
             'Duplicate entries beyond the limit, and incomplete, illegible, late, automated, mechanically reproduced, bulk or fraudulent '
             'entries, are void. Using multiple email addresses, identities or devices to get around the limit voids all of that '
             'person\'s entries. Entries are processed in the order received. Proof of sending is not proof of receipt.']},

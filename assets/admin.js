@@ -233,6 +233,8 @@
         <label>Free-entry promo: buy how many to get 1 free<input type="number" min="1" max="10" data-k="promo_buy"><p class="help">2 = buy 2 get 1 free. 1 = buy 1 get 1 free.</p></label>
         <label>Free-entry promo: starts<input type="datetime-local" data-k="promo_start"><p class="help">Every paid online entry (or every 2, per the setting above) in this window earns a free bonus entry. Clear both to turn it off.</p></label>
         <label>Free-entry promo: ends<input type="datetime-local" data-k="promo_end"></label>
+        <label>Chanukah dreidel: starts<input type="datetime-local" data-k="dreidel_start"><p class="help">Everyone can spin a free dreidel once (per email) for a prize: Nun 20% off, Hei 50% off, Shin buy 1 get 1, Gimel a free ticket. Clear both to turn it off.</p></label>
+        <label>Chanukah dreidel: ends<input type="datetime-local" data-k="dreidel_end"><p class="help">Prizes won near the end can still be used for 2 hours.</p></label>
         <label>Half-price 2nd spin: starts<input type="datetime-local" data-k="half_start"><p class="help">Right after a full-price spin, the donor gets 90 seconds to spin again and pay half their number. Clear the start to turn it off.</p></label>
         <label>Half-price 2nd spin: ends<input type="datetime-local" data-k="half_end"><p class="help">Leave blank to keep it running.</p></label></div>
         <p class="help" id="grossHelp"></p>

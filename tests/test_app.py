@@ -1078,3 +1078,100 @@ def test_staff_told_once_when_someone_reaches_ten(client, admin):
     spin(client, email='amb@example.com')  # 11th: no second alert
     _t.sleep(0.4)
     assert len(alerts()) == 1
+
+
+def dreidel_on(admin):
+    from datetime import datetime, timedelta
+    now = datetime.now(core.TZ)
+    admin.put('/api/admin/campaign', json={'dreidel_start': (now - timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M'),
+                                           'dreidel_end': (now + timedelta(hours=3)).strftime('%Y-%m-%dT%H:%M')}, headers=ADMIN)
+
+
+def dspin(client, email, **kw):
+    return client.post('/api/dreidel', json=dict(name='Dree Del', email=email, consent_rules=True, **kw))
+
+
+def test_dreidel_off_by_default_and_needs_rules(client, admin):
+    assert client.get('/api/campaign').json['campaign']['dreidel_active'] is False
+    assert dspin(client, 'x@example.com').status_code == 409
+    dreidel_on(admin)
+    c = client.get('/api/campaign').json['campaign']
+    assert c['dreidel_active'] is True and sum(o['chance'] for o in c['dreidel_odds']) == 100
+    assert client.post('/api/dreidel', json=dict(name='A', email='a@example.com')).status_code == 400
+
+
+def test_dreidel_gimel_gives_a_free_ticket_once(client, admin, monkeypatch):
+    dreidel_on(admin)
+    monkeypatch.setattr(core, 'dreidel_draw', lambda: 'gimel')
+    r = dspin(client, 'g@example.com').json
+    n = r['result']['free_number']
+    assert r['already'] is False and r['result']['name'] == 'Gimel' and n
+    again = dspin(client, 'G@example.com').json  # one spin per email, case-insensitive
+    assert again['already'] is True and again['result']['free_number'] == n
+    e = [x for x in admin.get('/api/admin').json['entries'] if x['number'] == n][0]
+    assert e['status'] == 'free' and e['amount'] == 0 and e['package'] == 'dreidel' and e['package_label'].startswith('Free: Chanukah dreidel')
+    assert any(m['number'] == n for m in admin.get('/api/admin/emails').json['emails'])
+    assert client.get('/api/status').json['remaining'] == 359
+
+
+def test_dreidel_hei_halves_the_spin_and_is_used_once(client, admin, monkeypatch):
+    dreidel_on(admin)
+    monkeypatch.setattr(core, 'dreidel_draw', lambda: 'hei')
+    tok = dspin(client, 'h@example.com').json['result']['token']
+    assert spin(client, email='other@example.com', dreidel=tok).status_code == 409  # someone else's prize
+    r = spin(client, email='h@example.com', package='spin', dreidel=tok)
+    assert r.status_code == 200, r.json
+    d = r.json
+    assert d['dreidel']['name'] == 'Hei' and round(d['amount'] * 100) == core.dreidel_amount(d['number'], 100, 50)
+    assert d['half_offer'] is None
+    r2 = spin(client, email='h@example.com', dreidel=tok)
+    assert r2.status_code == 409 and 'already been used' in r2.json['error']
+
+
+def test_dreidel_nun_and_shin(client, admin, monkeypatch):
+    dreidel_on(admin)
+    monkeypatch.setattr(core, 'dreidel_draw', lambda: 'nun')
+    tok = dspin(client, 'n@example.com').json['result']['token']
+    d = spin(client, email='n@example.com', dreidel=tok).json
+    assert round(d['amount'] * 100) == core.dreidel_amount(d['number'], 100, 20) and d['dreidel']['bonus'] == []
+    monkeypatch.setattr(core, 'dreidel_draw', lambda: 'shin')
+    tok = dspin(client, 's@example.com').json['result']['token']
+    d = spin(client, email='s@example.com', dreidel=tok).json
+    assert round(d['amount'] * 100) == d['number'] * 100 and len(d['dreidel']['bonus']) == 1
+    assert d['dreidel']['bonus'][0] != d['number']
+
+
+def test_dreidel_prize_expires(client, admin, monkeypatch, tmp_path):
+    dreidel_on(admin)
+    monkeypatch.setattr(core, 'dreidel_draw', lambda: 'hei')
+    tok = dspin(client, 'e@example.com').json['result']['token']
+    c = core.connect(str(tmp_path / 'r.sqlite'))
+    c.execute('UPDATE dreidel_spins SET expires=? WHERE token=?', (core.time.time() - core.DREIDEL_CHECKOUT_GRACE - 5, tok)); c.commit(); c.close()
+    r = spin(client, email='e@example.com', dreidel=tok)
+    assert r.status_code == 409 and 'expired' in r.json['error']
+    assert client.get('/api/status').json['remaining'] == 360
+
+
+def test_dreidel_amount_rounding():
+    assert core.dreidel_amount(118, 100, 50) == 5900 and core.dreidel_amount(1, 100, 50) == 100
+    assert core.dreidel_amount(108, 100, 20) == 8600 and core.dreidel_amount(360, 100, 20) == 28800
+
+
+def test_stripe_dreidel_nun_holds_and_captures_the_discount(stripe_app, monkeypatch):
+    a, fake = stripe_app
+    c = a.test_client()
+    adm = a.test_client()
+    assert adm.post('/api/admin/login', json={'username': 'admin', 'password': 'local-demo-only'}).status_code == 200
+    dreidel_on(adm)
+    monkeypatch.setattr(core, 'dreidel_draw', lambda: 'nun')
+    tok = dspin(c, 't@example.com').json['result']['token']
+    rid = str(uuid.uuid4())
+    r = c.post('/api/payment-intent', json={'email': 't@example.com', 'request_id': rid, 'dreidel': tok})
+    assert r.status_code == 200 and r.json['amount'] == 28800  # $360 less 20%
+    pid = r.json['payment_intent']
+    fake.browser_confirms(pid)
+    d = spin(c, rid=rid, payment_intent=pid, dreidel=tok).json
+    cap = [x for x in fake.calls if x[1].endswith('/capture')]
+    assert cap[-1][2]['amount_to_capture'] == core.dreidel_amount(d['number'], 100, 20) <= 28800
+    # used: a new checkout with the same prize is refused before any card hold
+    assert c.post('/api/payment-intent', json={'email': 't@example.com', 'request_id': str(uuid.uuid4()), 'dreidel': tok}).status_code == 409

@@ -27,7 +27,21 @@ function applyPkg() {
     if (p === 'spin') $('authLede').innerHTML = `<b>Half-price blitz:</b> you pay <b>half</b> the number you land on. Your card is authorized for up to <b>${hmax}</b>; you’re charged only half your number.`;
     return;
   }
-  if (!f) { for (const id of ['authLede', 'authBox', 'authText']) $(id).innerHTML = spinTexts[id]; go.textContent = spinTexts.go; return; }
+  const dn = $('dreidelNote'); dn.hidden = true;
+  if (p === 'spin' && dpUsable() && !state.blitz) {
+    const pz = DP.prize;
+    dn.hidden = false;
+    dn.innerHTML = dpApplies() ? `🕎 <b>Your ${esc(pz.name)} prize is applied:</b> ${esc(pz.prize)}.` : `🕎 Your ${esc(pz.name)} prize works with the email you spun with: <b>${esc(pz.email)}</b>.`;
+    if (dpApplies() && pz.kind === 'pct') {
+      const dmax = money(Math.floor(state.unit * state.max * (100 - pz.pct) / 100));
+      $('authLede').innerHTML = `<b>${esc(pz.name)} prize:</b> you pay <b>${pz.pct}% less</b> than the number you land on. Your card is authorized for up to <b>${dmax}</b>; you’re charged only your discounted number.`;
+      $('authBox').innerHTML = `<div><span>Possible donation</span><strong>$1 – ${dmax}</strong></div><div><span>You’re charged</span><strong>Your number − ${pz.pct}%</strong></div>`;
+      $('authText').textContent = `I authorize a charge of the randomly assigned number less ${pz.pct}% (rounded down to the dollar), between $1 and ${dmax}.`;
+      go.textContent = `Spin at ${pz.pct}% off`;
+      return;
+    }
+  }
+  if (!f) { for (const id of ['authLede', 'authBox', 'authText']) $(id).innerHTML = spinTexts[id]; go.textContent = spinTexts.go; if (p === 'spin' && dpApplies() && DP.prize.kind === 'bogo') go.textContent = 'Spin · get 1 FREE'; return; }
   const what = f.n === 1 ? 'one entry' : `${f.n} entries`;
   $('authLede').innerHTML = `Your card is charged <b>$${f.total}</b> for ${what}. The dreidel still spins to give you ${f.n === 1 ? 'a random number' : 'two random numbers'}.`;
   $('authBox').innerHTML = `<div><span>Your choice</span><strong>${f.label}</strong></div><div><span>You’re charged</span><strong>$${f.total}</strong></div>`;
@@ -38,6 +52,11 @@ function newId() { return crypto.randomUUID ? crypto.randomUUID() : Array.from(c
 const money = (cents) => '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Chanukah dreidel prize won on this device (see the dreidel section at the end)
+const DP = { prize: null, timer: null, auto: false };
+const dpLoad = () => { try { const p = JSON.parse(store.get('dreidelPrize') || 'null'); return p && p.token ? p : null; } catch { return null; } };
+const dpSave = (p) => { DP.prize = p; store.set('dreidelPrize', p ? JSON.stringify(p) : ''); };
+DP.prize = dpLoad();
 
 /* ───────────── ambient gold dust ───────────── */
 (function dust() {
@@ -516,7 +535,8 @@ function promoPop(c) {
   try { seen = sessionStorage.getItem('promoSeen') === endIso; } catch (e) { /* storage blocked */ }
   if (seen) return;
   setTimeout(() => {
-    if (!$('reveal').hidden || document.querySelector('dialog[open]') || document.body.style.overflow === 'hidden') return;
+    if (!$('reveal').hidden || document.querySelector('dialog[open]') || document.body.style.overflow === 'hidden' || !$('dreidelPop').hidden) return;
+    if ((state.campaign || {}).dreidel_active && !DP.prize) return;
     $('promoPop').hidden = false;
     try { sessionStorage.setItem('promoSeen', endIso); } catch (e) { /* storage blocked */ }
     if (gsap && !reduced) gsap.fromTo('.pp-card', { opacity: 0, scale: 0.8, y: 30 }, { opacity: 1, scale: 1, y: 0, duration: 0.6, ease: 'back.out(1.7)' });
@@ -548,7 +568,7 @@ function blitzNudge() {
 function renderCampaign(c) {
   state.campaign = c;
   document.querySelectorAll('[data-promo]').forEach(el => { el.hidden = !c.promo_active; });
-  promoPop(c);
+  promoPop(c); dreidelArrive(c);
   for (const k of ['presents', 'title', 'subtitle', 'intro', 'tagline', 'prize_title', 'prize_description', 'org_name']) setText(`[data-c="${k}"]`, c[k]);
   document.title = `${c.title} · ${c.org_name}`;
   // headline: one line per sentence, last line in gold italic
@@ -767,7 +787,7 @@ async function preparePayment() {
   const box = $('payEl'); box.hidden = false; box.innerHTML = '<p class="pay-loading">Loading secure card form…</p>';
   const rid = state.requestId;
   const [StripeCtor, r] = await Promise.all([loadStripe(), fetch('/api/payment-intent', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: $('name').value.trim(), email: $('email').value.trim(), request_id: rid, package: pkgNow(), half_offer: state.half || undefined }) })]);
+    body: JSON.stringify({ name: $('name').value.trim(), email: $('email').value.trim(), request_id: rid, package: pkgNow(), half_offer: state.half || undefined, dreidel: dpApplies() ? DP.prize.token : undefined }) })]);
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error || 'Could not start the card authorization.');
   const stripe = StripeCtor(d.publishable_key);
@@ -809,7 +829,7 @@ $('checkout').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!$('consent').checked) { $('error').textContent = 'Please confirm the payment authorization to spin.'; return; }
   if (!$('consentRules').checked) { $('error').textContent = 'Please confirm your eligibility and agree to the Official Rules.'; return; }
-  const payload = { name: $('name').value.trim(), email: $('email').value.trim(), phone: $('phone').value.trim(), consent: true, consent_rules: true, marketing: $('marketing').checked, ref: referral.code, request_id: state.requestId, package: pkgNow(), half_offer: state.half || undefined, blitz: !!state.blitz };
+  const payload = { name: $('name').value.trim(), email: $('email').value.trim(), phone: $('phone').value.trim(), consent: true, consent_rules: true, marketing: $('marketing').checked, ref: referral.code, request_id: state.requestId, package: pkgNow(), half_offer: state.half || undefined, blitz: !!state.blitz, dreidel: dpApplies() ? DP.prize.token : undefined };
   const go = $('go'), label = go.querySelector('span'), txt = label.textContent;
   try {
     go.disabled = true; if (state.processor.startsWith('stripe')) label.textContent = 'Authorizing card…';
@@ -838,6 +858,7 @@ async function runSpin(payload) {
   } catch (err) {
     d3.abort(); counter.hide(); state.busy = false; setHint(IDLE_HINT);
     if (payload.one_tap) { state.requestId = newId(); payment = null; $('payEl').innerHTML = ''; }
+    if (data && data.dreidel_expired && DP.prize) { dpSave(Object.assign({}, DP.prize, { used: true })); dpRender(); state.requestId = newId(); payment = null; $('payEl').innerHTML = ''; }
     await refreshStatus(); openCheckout(); showStep(2);
     if (state.half) { applyPkg(); preparePayment().catch(e2 => { $('error').textContent = e2.message || 'Could not load the secure card form.'; }); }
     $('error').textContent = err && err.message && err.message !== 'Failed to fetch' ? err.message : 'Connection problem. Please try again; you will not be charged twice.';
@@ -880,6 +901,13 @@ function reveal(d) {
   if (d.package === 'half') {
     rb.hidden = false;
     rb.innerHTML = `🔥 <b>50% off!</b> You landed on <b>#${d.number}</b> and paid just <b>${d.amount_display}</b> instead of ${d.full_number_amount}.`;
+  }
+  if (d.dreidel) {
+    if (DP.prize) { dpSave(Object.assign({}, DP.prize, { used: true })); dpRender(); }
+    rb.hidden = false;
+    rb.innerHTML = d.dreidel.bonus && d.dreidel.bonus.length
+      ? `🕎 <b>Shin prize!</b> You also got entry <b>#${d.dreidel.bonus.join(' & #')}</b>, free. It’s in your email too.`
+      : `🕎 <b>${esc(d.dreidel.name)} prize!</b> You landed on <b>#${d.number}</b> and paid just <b>${d.amount_display}</b> instead of ${d.full_number_amount}.`;
   }
   showHalfOffer(d.half_offer);
   const c = state.campaign || {};
@@ -989,4 +1017,119 @@ function revealSections() {
   gsap.from('.gcard', { opacity: 0, y: 60, rotate: 0, duration: 1.1, stagger: 0.15, ease: 'power3.out', clearProps: 'opacity,transform', scrollTrigger: { trigger: '.cards-stack', start: 'top 80%' } });
   gsap.from('.ride-copy > *', { opacity: 0, y: 30, duration: 1, stagger: 0.1, ease: 'power3.out', scrollTrigger: { trigger: '.ride', start: 'top 70%' } });
   gsap.fromTo('.ride-photo', { yPercent: -6 }, { yPercent: 6, ease: 'none', scrollTrigger: { trigger: '.ride', start: 'top bottom', end: 'bottom top', scrub: true } });
+}
+
+/* ───────────── Chanukah dreidel: one free spin for a prize ───────────── */
+function dpUsable() {  // a discount / buy-1-get-1 prize that can still be applied at checkout
+  const p = DP.prize;
+  return !!(p && !p.used && (p.kind === 'pct' || p.kind === 'bogo') && Date.parse(p.expires_at) > Date.now());
+}
+function dpApplies() {  // ... to this checkout: random-number spin, same email, no blitz running
+  return dpUsable() && pkgNow() === 'spin' && !state.blitz && $('email').value.trim().toLowerCase() === (DP.prize.email || '').toLowerCase();
+}
+const dpLeftText = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+function dpRender() {
+  const c = state.campaign || {}, btn = $('dreidelBtn'), p = DP.prize;
+  clearInterval(DP.timer);
+  if (dpUsable()) {
+    btn.hidden = false;
+    $('dbH').textContent = `🎉 Your ${p.name} prize: ${p.prize}`;
+    const tick = () => {
+      const ms = Date.parse(p.expires_at) - Date.now();
+      if (ms <= 0) { clearInterval(DP.timer); dpRender(); applyPkg(); return; }
+      $('dbS').textContent = `Use it now · expires in ${dpLeftText(ms)}`;
+      if (!$('dpResult').hidden) $('dpLeft').textContent = dpLeftText(ms);
+    };
+    tick(); DP.timer = setInterval(tick, 1000);
+  } else if (c.dreidel_active && !p) {
+    btn.hidden = false; $('dbH').textContent = 'Chanukah gift: spin the dreidel FREE'; $('dbS').textContent = 'Everyone gets a spin · win up to a FREE ticket';
+  } else btn.hidden = true;
+}
+function dpShow(which) { for (const id of ['dpIntro', 'dpSpin', 'dpResult']) $(id).hidden = id !== which; }
+function dpOpen() {
+  const pop = $('dreidelPop');
+  if (DP.prize) dpResult(DP.prize, false); else {
+    dpShow('dpIntro'); $('dpErr').textContent = '';
+    if (!$('dpName').value) $('dpName').value = $('name').value; if (!$('dpEmail').value) $('dpEmail').value = $('email').value;
+  }
+  const odds = (state.campaign || {}).dreidel_odds || [];
+  $('dpOdds').innerHTML = odds.length ? 'Chances: ' + odds.map(o => `${esc(o.name)} ${o.chance}%`).join(' · ') + '. One spin per person. <a href="/rules" target="_blank">Official Rules</a>' : '';
+  pop.hidden = false;
+  if (gsap && !reduced) gsap.fromTo('.dp-card', { opacity: 0, scale: 0.85, y: 30 }, { opacity: 1, scale: 1, y: 0, duration: 0.6, ease: 'back.out(1.7)' });
+  setTimeout(() => (DP.prize ? $('dpUse') : ($('dpName').value ? $('dpGo') : $('dpName'))).focus({ preventScroll: true }), 60);
+}
+function dpClose() { $('dreidelPop').hidden = true; }
+function dpResult(p, fresh) {
+  dpShow('dpResult');
+  $('dpBig').textContent = p.hebrew; $('dpRh').textContent = p.name + '!';
+  $('dpRk').textContent = fresh ? 'It landed on' : 'Your Chanukah dreidel landed on';
+  const clock = $('dpClock'), use = $('dpUseT');
+  if (p.kind === 'free') {
+    $('dpRp').innerHTML = p.free_number ? `Gimel takes it all! You won a <b>FREE ticket</b>: entry <b>#${p.free_number}</b> is yours. It’s in your email too.` : 'Gimel takes it all! You won a <b>FREE ticket</b>.';
+    clock.hidden = true; use.textContent = 'Spin for another ticket';
+  } else if (p.used) {
+    $('dpRp').innerHTML = `Your prize (<b>${esc(p.prize)}</b>) has been used. Thank you and Chanukah sameach!`; clock.hidden = true; use.textContent = 'Spin the dreidel';
+  } else if (!dpUsable()) {
+    $('dpRp').innerHTML = `Your prize (<b>${esc(p.prize)}</b>) has expired. You can still spin for a ticket!`; clock.hidden = true; use.textContent = 'Spin the dreidel';
+  } else {
+    $('dpRp').innerHTML = p.kind === 'pct' ? `You won <b>${p.pct}% off</b> your spin! Whatever number you land on, you pay ${p.pct}% less.`
+      : 'You won <b>Buy 1, get 1 FREE</b>! Spin once and we add a <b>2nd entry free</b>.';
+    clock.hidden = false; $('dpLeft').textContent = dpLeftText(Date.parse(p.expires_at) - Date.now()); use.textContent = 'Use my prize · spin now';
+  }
+  if (fresh && p.kind === 'free') celebrate();
+}
+async function dpSpinAnim(letter) {
+  const face = $('dpFace'), dr = $('dpDreidel'), seq = ['נ', 'ג', 'ה', 'ש'];
+  dpShow('dpSpin'); dr.classList.add('spinning');
+  let i = 0, delay = 70;
+  const total = reduced ? 300 : 2600, start = Date.now();
+  while (Date.now() - start < total) { face.textContent = seq[i++ % 4]; await sleep(delay); delay = Math.min(delay * 1.06, 260); }
+  face.textContent = letter; dr.classList.remove('spinning');
+  if (gsap && !reduced) await new Promise(r => gsap.fromTo(dr, { rotateZ: -18 }, { rotateZ: 0, duration: 0.6, ease: 'elastic.out(1,0.4)', onComplete: r }));
+  await sleep(reduced ? 100 : 500);
+}
+$('dpForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = $('dpName').value.trim(), email = $('dpEmail').value.trim(), err = $('dpErr');
+  if (!name) { err.textContent = 'Please enter your name.'; return $('dpName').focus(); }
+  if (!validEmail(email)) { err.textContent = 'Please enter a valid email address.'; return $('dpEmail').focus(); }
+  if (!$('dpRules').checked) { err.textContent = 'Please confirm your eligibility and agree to the Official Rules.'; return; }
+  err.textContent = ''; $('dpGo').disabled = true;
+  try {
+    const [res] = await Promise.all([fetch('/api/dreidel', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, email, consent_rules: true }) }), sleep(0)]);
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.error || 'The dreidel couldn’t spin. Please try again.');
+    const p = Object.assign({}, d.result, { email });
+    if (!d.already) await dpSpinAnim(p.hebrew);
+    dpSave(p);
+    if (!$('name').value) $('name').value = name; if (!$('email').value) $('email').value = email;
+    dpResult(p, !d.already); dpRender(); applyPkg(); refreshStatus();
+  } catch (ex) { dpShow('dpIntro'); err.textContent = ex.message; }
+  finally { $('dpGo').disabled = false; }
+});
+$('dpUse').addEventListener('click', () => {
+  dpClose();
+  if (DP.prize && DP.prize.email) { $('email').value = DP.prize.email; if (!$('name').value) $('name').value = $('dpName').value.trim(); }
+  const r = document.querySelector('input[name="pkg"][value="spin"]'); if (r && !r.checked) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); }
+  if (!$('reveal').hidden) return closeReveal(() => openCheckout());
+  openCheckout();
+});
+$('dreidelBtn').addEventListener('click', () => (dpUsable() ? $('dpUse').click() : dpOpen()));
+$$('[data-dp-close]').forEach(b => b.addEventListener('click', dpClose));
+$('dreidelPop').addEventListener('click', (e) => { if (e.target.id === 'dreidelPop') dpClose(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('dreidelPop').hidden) dpClose(); });
+$('email').addEventListener('input', () => applyPkg());
+function dreidelArrive(c) {
+  dpRender();
+  if (!c.dreidel_active || DP.prize || DP.auto) return;
+  DP.auto = true;
+  let seen = false;
+  try { seen = sessionStorage.getItem('dreidelSeen') === '1'; } catch (e) { /* storage blocked */ }
+  if (seen) return;
+  setTimeout(() => {
+    if (!$('reveal').hidden || !sheet.hidden || !$('promoPop').hidden || !$('halfPop').hidden) return;
+    try { sessionStorage.setItem('dreidelSeen', '1'); } catch (e) { /* storage blocked */ }
+    dpOpen();
+  }, 1400);
 }

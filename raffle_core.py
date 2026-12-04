@@ -91,6 +91,8 @@ DEFAULT_CAMPAIGN = {
     "half_start": "", "half_end": "",
     # Half-price blitz: every spin costs half its number during this window (New York time).
     "blitz_start": "", "blitz_end": "",
+    # Chanukah dreidel: during this window anyone can spin a free dreidel once for a prize (see DREIDEL_PRIZES).
+    "dreidel_start": "", "dreidel_end": "",
     "prizes_confirmed": True,
     "share_text": "The Golden Spin: win $300 at each of 10 of New York's best kosher restaurants, plus $1,500 in Uber rides. Enter from $1:",
     # ── legal & compliance (placeholders until verified; see legal.py) ──
@@ -128,7 +130,7 @@ DEFAULT_CAMPAIGN = {
 
 PUBLIC_CAMPAIGN_KEYS = ["org_name", "presents", "title", "subtitle", "headline", "intro", "tagline", "prize_title",
                         "prize_description", "dining_each", "prize_items", "progress_min", "prize_image", "reveal_image", "reveal_caption", "hero_images", "hero_source", "referral_enabled", "referral_threshold", "referral_reward", "referral_terms", "music_source", "music_autostart", "music_youtube", "music_title", "music_url", "restaurants", "transport", "winners", "drawing_date",
-                        "start_at", "end_at", "promo_start", "promo_end", "promo_buy", "half_start", "half_end", "blitz_start", "blitz_end", "prizes_confirmed", "share_text",
+                        "start_at", "end_at", "promo_start", "promo_end", "promo_buy", "half_start", "half_end", "blitz_start", "blitz_end", "dreidel_start", "dreidel_end", "prizes_confirmed", "share_text",
                         "org_legal_name", "org_nonprofit_status", "org_ein", "org_address", "org_email", "org_phone",
                         "campaign_purpose", "campaign_number", "rules_version", "free_entry_enabled", "min_age",
                         "eligible_regions", "entries_per_person", "mailin_per_person", "prize_arv", "winner_info", "drawing_method"]
@@ -200,6 +202,10 @@ SCHEMA = [
     '''CREATE TABLE IF NOT EXISTS half_offers (
         token TEXT PRIMARY KEY, entry_id INTEGER NOT NULL, email TEXT NOT NULL, created REAL NOT NULL,
         claimed_at REAL, used_request_id TEXT, customer TEXT, payment_method TEXT, card TEXT)''',
+    '''CREATE TABLE IF NOT EXISTS dreidel_spins (
+        token TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE, name TEXT NOT NULL, phone TEXT, letter TEXT NOT NULL,
+        created REAL NOT NULL, expires REAL NOT NULL, ip TEXT, marketing_opt_in INTEGER NOT NULL DEFAULT 0,
+        used_request_id TEXT, used_entry_id INTEGER, free_number INTEGER)''',
     '''CREATE TABLE IF NOT EXISTS drawings (
         id INTEGER PRIMARY KEY AUTOINCREMENT, commitment TEXT NOT NULL, seed TEXT NOT NULL, committed_at TEXT NOT NULL,
         public_entropy TEXT, drawn_at TEXT, eligible TEXT, eligible_hash TEXT, winners TEXT, algorithm TEXT)''',
@@ -705,6 +711,8 @@ def share_block(campaign, link):
 def render_email(campaign, entry, link=None, group=None):
     group = group or [entry]
     amount = 'Free entry (no donation)' if entry['status'] == 'free' else money(sum(e['amount_cents'] for e in group))
+    if entry['status'] == 'free' and 'package' in entry.keys() and entry['package'] == DREIDEL_PACKAGE:
+        amount = 'Free entry: Chanukah dreidel prize'
     if entry['status'] == 'free' and 'package' in entry.keys() and entry['package'] == BONUS_PACKAGE:
         amount = f'Free bonus entry ({promo_label(campaign)})'
     pkg = entry['package'] if 'package' in entry.keys() else 'spin'
@@ -1236,11 +1244,66 @@ EMAIL_RE = re.compile(r'[^\s@]+@[^\s@]+\.[^\s@]+')
 # Fixed-price options next to the spin. (entries, total price in cents); the spin itself is 'spin'.
 PACKAGES = {'chai': (1, 18000)}
 BONUS_PACKAGE = 'bonus'  # free entry earned with "buy 2 get 1 free"
+DREIDEL_PACKAGE = 'dreidel'  # free entry won on the Chanukah dreidel (gimel, or shin with a paid spin)
+
+# Chanukah dreidel: letter -> (chance in %, kind, value, name, prize text). Chances add up to 100.
+DREIDEL_PRIZES = {
+    'nun': (45, 'pct', 20, 'Nun', '20% off your spin'),
+    'hei': (30, 'pct', 50, 'Hei', '50% off your spin'),
+    'shin': (20, 'bogo', 0, 'Shin', 'Buy 1, get 1 free'),
+    'gimel': (5, 'free', 0, 'Gimel', 'A FREE ticket'),
+}
+DREIDEL_LETTERS = {'nun': 'נ', 'hei': 'ה', 'shin': 'ש', 'gimel': 'ג'}
+DREIDEL_PRIZE_SECONDS = 2 * 3600  # a prize must be used within 2 hours
+DREIDEL_CHECKOUT_GRACE = 15 * 60  # someone who opened the card form just before it expired still gets it
+DREIDEL_KEYS = ('dreidel_start', 'dreidel_end')
+
+
+def dreidel_window(campaign, at=None):
+    return promo_window(campaign, at, DREIDEL_KEYS)
+
+
+def dreidel_draw():
+    """Pick a letter with the published odds."""
+    r = secrets.randbelow(100)
+    for letter, (chance, *_rest) in DREIDEL_PRIZES.items():
+        if r < chance:
+            return letter
+        r -= chance
+    return 'nun'
+
+
+def dreidel_public(row):
+    """What the visitor sees about their dreidel result."""
+    chance, kind, value, name, text = DREIDEL_PRIZES[row['letter']]
+    return dict(token=row['token'], letter=row['letter'], hebrew=DREIDEL_LETTERS[row['letter']], name=name, prize=text, kind=kind,
+                pct=value if kind == 'pct' else 0, expires_at=datetime.fromtimestamp(row['expires'], timezone.utc).isoformat().replace('+00:00', 'Z'),
+                used=bool(row['used_request_id']), free_number=row['free_number'])
+
+
+def dreidel_amount(n, unit, pct):
+    """Number price less the dreidel discount, rounded down to the dollar, at least $1."""
+    return max(100, (n * unit * (100 - pct) // 100) // 100 * 100)
+
+
+def dreidel_prize_problem(c, token, email, stage):
+    """None if this dreidel prize can be used now by this email (stage 'claim' = opening the card form, 'spin' = paying)."""
+    row = c.execute('SELECT * FROM dreidel_spins WHERE token=?', (str(token or '')[:80],)).fetchone()
+    if not row or row['letter'] not in DREIDEL_PRIZES or DREIDEL_PRIZES[row['letter']][1] not in ('pct', 'bogo'):
+        return 'This dreidel prize was not found.', None
+    if row['email'].lower() != (email or '').strip().lower():
+        return f"Your dreidel prize is for the email you spun with. Please use that email.", None
+    if row['used_request_id']:
+        return 'This dreidel prize has already been used.', None
+    late = time.time() - row['expires']
+    if late > (DREIDEL_CHECKOUT_GRACE if stage == 'spin' else 0):
+        return 'This dreidel prize has expired.', None
+    return None, row
 HALF_PACKAGE = 'half'  # half-price spin offered right after a full-price spin
 HALF_OFFER_SECONDS = 90  # what the donor sees
 HALF_GRACE_SECONDS = 30  # slow connections
 HALF_CHECKOUT_SECONDS = 15 * 60  # time to finish the card form once they said yes
-PACKAGE_LABELS = {'half': 'Half price (50% off)', 'spin': 'Spin', 'chai': 'Fixed price $180', 'check': 'Check', 'cash': 'Cash'}
+PACKAGE_LABELS = {'dreidel': 'Chanukah dreidel prize', 'half': 'Half price (50% off)', 'spin': 'Spin', 'chai': 'Fixed price $180', 'check': 'Check', 'cash': 'Cash'}
 OFFLINE_PACKAGES = ('check', 'cash')  # paid in person; recorded by staff, never charged or refunded through Stripe
 
 
@@ -1251,9 +1314,9 @@ def package_of(value):
 
 def mailin_count(c, email, name, street, zip_code):
     """Free mail-in entries already registered for this person: same email, or same name at the same street address and ZIP."""
-    return c.execute("""SELECT COUNT(*) FROM entries WHERE method='free' AND status='free' AND COALESCE(package,'')!=?
+    return c.execute("""SELECT COUNT(*) FROM entries WHERE method='free' AND status='free' AND COALESCE(package,'') NOT IN (?,?)
                         AND (lower(email)=lower(?) OR (lower(name)=lower(?) AND lower(street)=lower(?) AND zip=?))""",
-                     (BONUS_PACKAGE, email, name, street, zip_code)).fetchone()[0]
+                     (BONUS_PACKAGE, DREIDEL_PACKAGE, email, name, street, zip_code)).fetchone()[0]
 
 
 BOGO_END = '2026-12-02T19:00'  # buy 1 get 1 runs from the deploy until then
@@ -1334,7 +1397,7 @@ def validate_campaign(data, current):
     """Merge admin edits into the campaign config with type checks."""
     out = copy.deepcopy(current)
     text_keys = ['org_name', 'presents', 'title', 'subtitle', 'headline', 'intro', 'tagline', 'prize_title',
-                 'prize_description', 'dining_each', 'prize_image', 'reveal_image', 'reveal_caption', 'drawing_date', 'start_at', 'end_at', 'promo_start', 'promo_end', 'half_start', 'half_end', 'blitz_start', 'blitz_end', 'share_text',
+                 'prize_description', 'dining_each', 'prize_image', 'reveal_image', 'reveal_caption', 'drawing_date', 'start_at', 'end_at', 'promo_start', 'promo_end', 'half_start', 'half_end', 'blitz_start', 'blitz_end', 'dreidel_start', 'dreidel_end', 'share_text',
                  'email_subject', 'email_body']
     for k in text_keys:
         if k in data:

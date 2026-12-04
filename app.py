@@ -152,6 +152,14 @@ def create_app(db_path=None):
                 return jsonify(error=err, half_expired=True), 409
             max_auth = info['unit_price_cents'] * info['max_tickets'] // 2
             desc = f"{camp['title']} half-price entry (hold up to {core.money(max_auth)})"
+        elif pkg == 'spin' and d.get('dreidel') and not core.blitz_window(camp):
+            with connect() as c:
+                err, prize = core.dreidel_prize_problem(c, d.get('dreidel'), email, 'claim')
+            if err:
+                return jsonify(error=err, dreidel_expired=True), 409
+            pct = core.DREIDEL_PRIZES[prize['letter']][2] if core.DREIDEL_PRIZES[prize['letter']][1] == 'pct' else 0
+            max_auth = info['unit_price_cents'] * info['max_tickets'] * (100 - pct) // 100
+            desc = f"{camp['title']} entry, dreidel prize (hold up to {core.money(max_auth)})"
         elif pkg == 'spin' and core.blitz_window(camp):
             max_auth = info['unit_price_cents'] * info['max_tickets'] // 2
             desc = f"{camp['title']} half-price blitz entry (hold up to {core.money(max_auth)})"
@@ -185,7 +193,94 @@ def create_app(db_path=None):
             bw = core.blitz_window(camp)
             data['blitz_active'] = bool(bw)
             data['blitz_ends_at'] = bw[1].replace(' ', 'T') + 'Z' if bw else None
+            dw = core.dreidel_window(camp)
+            data['dreidel_active'] = bool(dw)
+            data['dreidel_ends_at'] = dw[1].replace(' ', 'T') + 'Z' if dw else None
+            data['dreidel_odds'] = [dict(letter=k, hebrew=core.DREIDEL_LETTERS[k], name=v[3], prize=v[4], chance=v[0])
+                                    for k, v in core.DREIDEL_PRIZES.items()]
             return jsonify(campaign=data, status=public_status(c))
+
+    # ─────────────── Chanukah dreidel (free spin for a prize) ───────────────
+    dreidel_attempts = defaultdict(deque)
+
+    def give_free_entry(c, camp, name, email, phone, rid, consent, note, marketing):
+        """Add one free entry (inside the caller's write lock). Returns (entry_id, number) or (None, None) when sold out."""
+        taken = core.active_numbers(c)
+        available = [n for n in range(1, core.get_max_tickets(c) + 1) if n not in taken]
+        if not available:
+            return None, None
+        n = secrets.choice(available)
+        cur = c.execute('''INSERT INTO entries(number,name,email,phone,request_id,amount_cents,status,method,consent_at,
+                             consent_text,rules_version,campaign_number,marketing_opt_in,payment_mode,package,notes)
+                           VALUES(?,?,?,?,?,0,'free','free',?,?,?,?,?,?,?,?)''',
+                        (n, name, email, phone or '', rid, core.now_iso(), consent, camp.get('rules_version'),
+                         camp.get('campaign_number'), marketing, core.PAYMENT_MODE, core.DREIDEL_PACKAGE, note))
+        core.log(c, 'system', 'dreidel_entry_awarded', entry_id=cur.lastrowid, number=n, email=email)
+        return cur.lastrowid, n
+
+    def send_free_entry_email(entry_id, camp):
+        try:
+            with connect() as c2:
+                e = c2.execute('SELECT * FROM entries WHERE id=?', (entry_id,)).fetchone()
+                core.deliver_email(c2, e, camp)
+                c2.commit()
+                notice = core.staff_notice(c2, e, camp)
+            if notice:
+                core.send_staff_notice(connect, notice, entry_id)
+        except Exception as ex:  # noqa: BLE001
+            app.logger.warning('dreidel entry email failed for %s: %s', entry_id, ex)
+
+    @app.post('/api/dreidel')
+    def dreidel_spin():
+        ip = request.remote_addr or '?'
+        q, now = dreidel_attempts[ip], time.time()
+        while q and now - q[0] > 3600:
+            q.popleft()
+        if len(q) >= 15:
+            return jsonify(error='Too many spins from this connection. Please try again later.'), 429
+        d = request.get_json(silent=True) or {}
+        name, email = str(d.get('name', '')).strip(), str(d.get('email', '')).strip()
+        phone = core.clean_phone(d.get('phone')) if d.get('phone') else ''
+        if not (1 <= len(name) <= 120 and len(email) <= 254 and core.EMAIL_RE.fullmatch(email)) or phone is None:
+            return jsonify(error='Please enter your name and a valid email address.'), 400
+        if d.get('consent_rules') is not True:
+            return jsonify(error='Please confirm your eligibility and agree to the Official Rules.'), 400
+        marketing = 1 if d.get('marketing') is True else 0
+        c = connect()
+        try:
+            c.execute('BEGIN IMMEDIATE')
+            prior = c.execute('SELECT * FROM dreidel_spins WHERE email=?', (email,)).fetchone()
+            if prior:  # one spin per email: show what they already won
+                c.rollback()
+                return jsonify(already=True, result=core.dreidel_public(prior))
+            camp = core.get_campaign(c)
+            info = core.summary(c)
+            if not core.dreidel_window(camp):
+                c.rollback()
+                return jsonify(error='The Chanukah dreidel is not spinning right now.'), 409
+            if not info['sales_open']:
+                c.rollback()
+                return jsonify(error=info['sales_message']), 409
+            q.append(now)
+            letter = core.dreidel_draw()
+            token = secrets.token_urlsafe(18)
+            c.execute('''INSERT INTO dreidel_spins(token,email,name,phone,letter,created,expires,ip,marketing_opt_in)
+                         VALUES(?,?,?,?,?,?,?,?,?)''', (token, email, name, phone, letter, now, now + core.DREIDEL_PRIZE_SECONDS, ip, marketing))
+            core.log(c, 'public', 'dreidel_spun', email=email, letter=letter)
+            entry_id = None
+            if core.DREIDEL_PRIZES[letter][1] == 'free':
+                entry_id, n = give_free_entry(c, camp, name, email, phone, 'dreidel-' + token,
+                                              'Free entry won on the Chanukah dreidel (gimel). Eligibility and Official Rules accepted.',
+                                              'Chanukah dreidel: gimel', marketing)
+                c.execute('UPDATE dreidel_spins SET used_request_id=?, used_entry_id=?, free_number=? WHERE token=?',
+                          ('dreidel-' + token, entry_id, n, token))
+            c.commit()
+            row = c.execute('SELECT * FROM dreidel_spins WHERE token=?', (token,)).fetchone()
+        finally:
+            c.close()
+        if entry_id:
+            send_free_entry_email(entry_id, camp)
+        return jsonify(already=False, result=core.dreidel_public(row))
 
     # ─────────────── share-and-earn links ───────────────
     signup_attempts = defaultdict(deque)
@@ -277,6 +372,9 @@ def create_app(db_path=None):
         half = pkg == core.HALF_PACKAGE
         half_token = str(d.get('half_offer') or '')
         one_tap = half and d.get('one_tap') is True
+        dreidel_token = str(d.get('dreidel') or '') if pkg == 'spin' and not half else ''
+        dreidel_row = None
+        dreidel_bonus = []
         saved = None
         offer = {}
 
@@ -308,7 +406,9 @@ def create_app(db_path=None):
                            email_status=entry_email_status(entry['id']), title=camp['title'],
                            bonus=bonus, promo=dict(active=promo, buy=core.promo_buy(camp), one_more=promo and core.promo_buy(camp) > 1 and paid_today % core.promo_buy(camp) == core.promo_buy(camp) - 1),
                            half_offer=offer or None, blitz=entry['package'] == 'spin' and entry['amount_cents'] < entry['number'] * int(camp['unit_price_cents']),
-                           full_number_amount=core.money(entry['number'] * int(camp['unit_price_cents'])))
+                           full_number_amount=core.money(entry['number'] * int(camp['unit_price_cents'])),
+                           dreidel=dict(name=core.DREIDEL_PRIZES[dreidel_row['letter']][3], prize=core.DREIDEL_PRIZES[dreidel_row['letter']][4],
+                                        bonus=dreidel_bonus) if dreidel_row else None)
 
         def award_bonus(camp):
             """Buy 2 get 1 free: add the free bonus entries this person has earned. Never blocks the paid entry."""
@@ -383,6 +483,20 @@ def create_app(db_path=None):
             m, unit = info['max_tickets'], info['unit_price_cents']
             blitz = pkg == 'spin' and bool(core.blitz_window(camp) or (d.get('blitz') is True and core.blitz_recently_ended(camp)))
             max_auth = fixed_total if fixed_total else unit * m // 2 if (half or blitz) else unit * m
+            dreidel_pct = 0
+            if dreidel_token and not blitz:
+                err, dreidel_row = core.dreidel_prize_problem(c, dreidel_token, email, 'spin')
+                if err:
+                    held, hold_id, _ = gateway.authorize(0, email, payment_intent_id=d.get('payment_intent'), request_id=rid) \
+                        if d.get('payment_intent') and is_stripe else (False, None, '')
+                    if held:
+                        ok_v, ref_v, vmsg = gateway.void(hold_id)
+                        core.record_txn(c, 'void', 0, ok_v, ref_v, vmsg + ' (dreidel prize not valid)', request_id=rid)
+                        c.commit()
+                    return jsonify(error=err + ' Your card was not charged.', dreidel_expired=True), 409
+                p = core.DREIDEL_PRIZES[dreidel_row['letter']]
+                dreidel_pct = p[2] if p[1] == 'pct' else 0
+                max_auth = unit * m * (100 - dreidel_pct) // 100
 
             # 1. Authorize the maximum possible amount before a number is assigned.
             #    (One-tap half-price spin: nothing is held; the saved card is charged once the number is known.)
@@ -425,6 +539,16 @@ def create_app(db_path=None):
             elif blitz:
                 amounts = [core.half_amount(n, unit)]
                 consent = core.half_auth_text(camp, info) + ' (half-price blitz)'
+            elif dreidel_row is not None:
+                amounts = [core.dreidel_amount(n, unit, dreidel_pct)] if dreidel_pct else [n * unit]
+                consent = core.auth_text(camp, info) + f" (Chanukah dreidel prize: {core.DREIDEL_PRIZES[dreidel_row['letter']][4]})"
+                used = c.execute('UPDATE dreidel_spins SET used_request_id=? WHERE token=? AND used_request_id IS NULL', (rid, dreidel_token))
+                if not used.rowcount:
+                    c.rollback()
+                    ok_v, ref_v, vmsg = gateway.void(auth_id)
+                    core.record_txn(c, 'void', max_auth, ok_v, ref_v, vmsg + ' (dreidel prize already used)', request_id=rid)
+                    c.commit()
+                    return jsonify(error='This dreidel prize has already been used. Your card was not charged.'), 409
             elif half:
                 amounts = [core.half_amount(n, unit)]
                 consent = core.half_auth_text(camp, info)
@@ -477,6 +601,8 @@ def create_app(db_path=None):
             c.executemany("UPDATE entries SET status=?, capture_id=?, updated=CURRENT_TIMESTAMP WHERE id=?",
                           [('paid' if ok_c else 'capture_failed', cap_id, i) for i in entry_ids])
             core.log(c, 'public', 'capture_' + ('succeeded' if ok_c else 'failed'), entry_id=entry_id, amount_cents=amount)
+            if not ok_c and dreidel_row is not None:  # payment failed: they keep their dreidel prize
+                c.execute('UPDATE dreidel_spins SET used_request_id=NULL WHERE token=? AND used_request_id=?', (dreidel_token, rid))
             c.commit()
             entry = c.execute('SELECT * FROM entries WHERE id=?', (entry_id,)).fetchone()
 
@@ -500,7 +626,24 @@ def create_app(db_path=None):
                 if notice:
                     core.send_staff_notice(connect, notice, entry_id)
                 award_bonus(camp)
-                if pkg == 'spin' and core.half_active(camp) and core.summary(c)['remaining'] > 0:
+                if dreidel_row is not None:
+                    c.execute('UPDATE dreidel_spins SET used_entry_id=? WHERE token=?', (entry_id, dreidel_token))
+                    c.commit()
+                if dreidel_row is not None and core.DREIDEL_PRIZES[dreidel_row['letter']][1] == 'bogo':
+                    try:
+                        c.execute('BEGIN IMMEDIATE')
+                        bid, bn = give_free_entry(c, camp, name, email, phone, f'{rid}-dreidel',
+                                                  'Free entry won on the Chanukah dreidel (shin: buy 1, get 1 free). Eligibility and Official Rules accepted.',
+                                                  'Chanukah dreidel: shin', marketing)
+                        c.execute('UPDATE dreidel_spins SET free_number=? WHERE token=?', (bn, dreidel_token))
+                        c.commit()
+                        if bid:
+                            dreidel_bonus.append(bn)
+                            send_free_entry_email(bid, camp)
+                    except Exception as ex:  # noqa: BLE001
+                        c.rollback()
+                        app.logger.warning('dreidel shin entry not awarded for %s: %s', email, ex)
+                if pkg == 'spin' and dreidel_row is None and core.half_active(camp) and core.summary(c)['remaining'] > 0:
                     saved_card = gateway.saved_card(auth_id) if hasattr(gateway, 'saved_card') else None
                     offer.update(token=core.new_half_offer(c, entry, saved_card), seconds=core.HALF_OFFER_SECONDS,
                                  card=saved_card[2] if saved_card else None)
@@ -606,6 +749,8 @@ def create_app(db_path=None):
                 r['package_label'] = core.PACKAGE_LABELS.get(r['package'], 'Spin') if r['method'] != 'free' else 'Free'
                 if r['package'] == core.BONUS_PACKAGE:
                     r['package_label'] = 'Bonus: free entry (' + (r.get('notes') or 'promotion') + ')'
+                if r['package'] == core.DREIDEL_PACKAGE:
+                    r['package_label'] = 'Free: ' + (r.get('notes') or 'Chanukah dreidel prize')
                 if r['package'] in core.OFFLINE_PACKAGES and r['capture_id']:
                     r['package_label'] = r['capture_id']
                 last = c.execute('SELECT status FROM emails WHERE entry_id=? ORDER BY id DESC LIMIT 1', (r['id'],)).fetchone()
