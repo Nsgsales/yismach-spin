@@ -109,6 +109,7 @@ def create_app(db_path=None):
         s['blitz_active'] = bool(bw)
         s['blitz_ends_at'] = bw[1].replace(' ', 'T') + 'Z' if bw else None
         s['bogo_active'] = core.bogo_active(core.get_campaign(c))
+        s['dreidel_active'] = bool(core.dreidel_window(core.get_campaign(c)))
         return s
 
     @app.get('/api/status')

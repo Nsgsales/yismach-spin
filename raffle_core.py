@@ -254,6 +254,14 @@ def init_db(path):
                 camp.update(promo_buy=1, promo_start=start, promo_end=BOGO_END)
                 c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
             c.execute("INSERT INTO settings(key,value) VALUES('bogo_20261202','1')")
+        if DREIDEL_END and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='dreidel_20261205'").fetchone():
+            row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
+            camp = json.loads(row[0]) if row else {}
+            start = datetime.now(TZ).strftime('%Y-%m-%dT%H:%M')
+            if start < DREIDEL_END:  # approved: Chanukah dreidel for everyone from this deploy
+                camp.update(dreidel_start=start, dreidel_end=DREIDEL_END)
+                c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
+            c.execute("INSERT INTO settings(key,value) VALUES('dreidel_20261205','1')")
         if HALF_GO_LIVE and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='half_20261202_on'").fetchone():
             row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
             camp = json.loads(row[0]) if row else {}
@@ -978,6 +986,29 @@ def bogo_email_block(campaign):
     return text, h
 
 
+def dreidel_email_block(campaign):
+    """Designed Chanukah dreidel section for announcement emails while it runs: (text, html), else ('', '')."""
+    if not dreidel_window(campaign):
+        return '', ''
+    site = SITE_URL or 'https://spin.yismachmosheofwoodmere.com'
+    url = f'{site}/?v=4'
+    text = (f"YOUR CHANUKAH GIFT: A FREE DREIDEL SPIN\nSpin the dreidel and win: 20% off, 50% off, buy 1 get 1 free, or a FREE ticket.\n"
+            f"Every spin wins something. Spin now: {url}")
+    rows = ''.join(f'<tr><td style="padding:6px 10px;font-family:Georgia,serif;font-size:22px;color:#f2d084;width:34px;text-align:center">{DREIDEL_LETTERS[k]}</td>'
+                   f'<td style="padding:6px 10px;font-family:Arial,sans-serif;font-size:15px;color:#f1e6d6;text-align:left"><b style="color:#fff6e3">{v[3]}</b> &middot; {html.escape(v[4])}</td></tr>'
+                   for k, v in DREIDEL_PRIZES.items())
+    h = f'''<div style="border:2px solid #f2d084;border-radius:18px;background:#1d170b;padding:24px 18px;text-align:center;margin:0 0 20px">
+<p style="margin:0;font-size:40px;line-height:1">&#128334;</p>
+<p style="margin:10px 0 0;font-family:Arial,sans-serif;font-size:13px;font-weight:bold;letter-spacing:4px;text-transform:uppercase;color:#f2d084">Your Chanukah gift</p>
+<p style="margin:8px 0 0;font-family:Georgia,serif;font-size:36px;line-height:1.1;color:#fff6e3;font-weight:bold">Spin the dreidel<br><span style="color:#f2d084">FREE</span></p>
+<p style="margin:14px 0 6px;font-family:Arial,sans-serif;font-size:16px;line-height:1.55;color:#f1e6d6">Every spin wins something:</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto">{rows}</table>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:20px auto 0"><tr><td align="center" bgcolor="#d4a64a" style="border-radius:999px;background:#d4a64a">
+<a href="{url}" style="display:inline-block;padding:16px 34px;font-family:Arial,sans-serif;font-size:17px;font-weight:bold;color:#0f1118;text-decoration:none;border-radius:999px">SPIN THE DREIDEL &rarr;</a></td></tr></table>
+<p style="margin:12px 0 0;font-family:Arial,sans-serif;font-size:13px;color:#cdbf9f">One spin per person &middot; prizes last 2 hours</p></div>'''
+    return text, h
+
+
 def send_blast_email(c, campaign, subject, message, email, name, phone, bid=None):
     """Announcement with the person's own share link and challenge progress. Records it in the outbox."""
     link = share_link(c, campaign, name, email, phone)
@@ -1000,6 +1031,8 @@ def send_blast_email(c, campaign, subject, message, email, name, phone, bid=None
     blitz_t, blitz_h = blitz_email_block(campaign)
     if not blitz_t:
         blitz_t, blitz_h = bogo_email_block(campaign)
+    if not blitz_t:
+        blitz_t, blitz_h = dreidel_email_block(campaign)
     text = intro + (f'\n\n{blitz_t}' if blitz_t else '') + (f'\n\n{progress_t}' if progress_t else '') + (f'\n\n{share_t}' if share_t else '') + f"\n\n{campaign['org_name']}"
     body = '<br>'.join(html.escape(line) for line in intro.split('\n'))
     html_body = f'''<div style="background:#07080c;padding:32px 12px;font-family:Georgia,serif;color:#f4ecdc">
@@ -1320,6 +1353,7 @@ def mailin_count(c, email, name, street, zip_code):
 
 
 BOGO_END = '2026-12-02T19:00'  # buy 1 get 1 runs from the deploy until then
+DREIDEL_END = '2026-12-06T23:00'  # Chanukah dreidel runs from the deploy until Sunday 11 PM
 HALF_GO_LIVE = '2026-12-02T10:00'  # approved start of the half-price popup (one-time setter in init_db)
 
 

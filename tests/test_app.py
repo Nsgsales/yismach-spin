@@ -24,6 +24,7 @@ def no_promo(monkeypatch):
     monkeypatch.setitem(core.DEFAULT_CAMPAIGN, 'blitz_end', '')
     monkeypatch.setattr(core, 'HALF_GO_LIVE', '')
     monkeypatch.setattr(core, 'BOGO_END', '')
+    monkeypatch.setattr(core, 'DREIDEL_END', '')
 
 
 @pytest.fixture
@@ -1089,6 +1090,11 @@ def dreidel_on(admin):
 
 def dspin(client, email, **kw):
     return client.post('/api/dreidel', json=dict(name='Dree Del', email=email, consent_rules=True, **kw))
+
+
+def test_dreidel_open_to_everyone(client, admin):
+    dreidel_on(admin)
+    assert dspin(client, 'walkin@example.com').status_code == 200
 
 
 def test_dreidel_off_by_default_and_needs_rules(client, admin):
