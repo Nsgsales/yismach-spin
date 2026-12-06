@@ -992,7 +992,7 @@ def dreidel_email_block(campaign):
         return '', ''
     site = SITE_URL or 'https://spin.yismachmosheofwoodmere.com'
     url = f'{site}/?v=4'
-    text = (f"YOUR CHANUKAH GIFT: A FREE DREIDEL SPIN\nSpin the dreidel and win: 20% off, 50% off, buy 1 get 1 free, or a FREE ticket.\n"
+    text = (f"YOUR CHANUKAH GIFT: A FREE DREIDEL SPIN\nSpin the dreidel and win: a FREE ticket, buy 1 get 1 free, 50% off, or 20% off.\n"
             f"Every spin wins something. Spin now: {url}")
     rows = ''.join(f'<tr><td style="padding:6px 10px;font-family:Georgia,serif;font-size:22px;color:#f2d084;width:34px;text-align:center">{DREIDEL_LETTERS[k]}</td>'
                    f'<td style="padding:6px 10px;font-family:Arial,sans-serif;font-size:15px;color:#f1e6d6;text-align:left"><b style="color:#fff6e3">{v[3]}</b> &middot; {html.escape(v[4])}</td></tr>'
@@ -1281,10 +1281,10 @@ DREIDEL_PACKAGE = 'dreidel'  # free entry won on the Chanukah dreidel (gimel, or
 
 # Chanukah dreidel: letter -> (chance in %, kind, value, name, prize text). Chances add up to 100.
 DREIDEL_PRIZES = {
-    'nun': (45, 'pct', 20, 'Nun', '20% off your spin'),
-    'hei': (30, 'pct', 50, 'Hei', '50% off your spin'),
-    'shin': (20, 'bogo', 0, 'Shin', 'Buy 1, get 1 free'),
     'gimel': (5, 'free', 0, 'Gimel', 'A FREE ticket'),
+    'shin': (20, 'bogo', 0, 'Shin', 'Buy 1, get 1 free'),
+    'hei': (30, 'pct', 50, 'Hei', '50% off your spin'),
+    'nun': (45, 'pct', 20, 'Nun', '20% off your spin'),
 }
 DREIDEL_LETTERS = {'nun': 'נ', 'hei': 'ה', 'shin': 'ש', 'gimel': 'ג'}
 DREIDEL_PRIZE_SECONDS = 2 * 3600  # a prize must be used within 2 hours

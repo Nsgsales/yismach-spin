@@ -415,7 +415,7 @@
       if (!(st.blitz_active || st.bogo_active || st.dreidel_active) || $('blastSubject').value || $('blastMsg').value) return;
       if (!st.blitz_active && !st.bogo_active) {
         $('blastSubject').value = '🕎 A Chanukah gift for you: spin the dreidel FREE';
-        $('blastMsg').value = "Chanukah sameach! As a thank-you, we're giving you a free spin of the Chanukah dreidel, and every spin wins something: 20% off, 50% off, buy 1 get 1 free, or a FREE ticket.\n\nTap the button below to spin. One spin per person, and your prize lasts 2 hours. Good luck!";
+        $('blastMsg').value = "Chanukah sameach! As a thank-you, we're giving you a free spin of the Chanukah dreidel, and every spin wins something: a FREE ticket, buy 1 get 1 free, 50% off, or 20% off.\n\nTap the button below to spin. One spin per person, and your prize lasts 2 hours. Good luck!";
         blastStatus(); return;
       }
       if (!st.blitz_active) {
