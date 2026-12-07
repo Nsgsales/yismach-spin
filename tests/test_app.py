@@ -1220,3 +1220,32 @@ def test_stripe_shield_holds_204_and_charges_exact(stripe_app):
     pid2 = c.post('/api/payment-intent', json={'email': 'm@example.com', 'request_id': rid2, 'package': 'magen'}).json['payment_intent']
     fake.browser_confirms(pid2)
     assert spin(c, email='m@example.com', rid=rid2, payment_intent=pid2).status_code == 402
+
+
+# ───────────── ambassador challenge push: "how many more to DOMA" ─────────────
+
+def test_challenge_push_goes_only_to_people_under_goal(client, admin, monkeypatch):
+    sent = []
+    monkeypatch.setattr(core, 'smtp_configured', lambda: True)
+    monkeypatch.setattr(core, 'smtp_send', lambda to, s, t, h: (sent.append((to, s, t)), ('sent', None, core.now_iso()))[1])
+    for _ in range(3):
+        assert spin(client, email='three@example.com').status_code == 200
+    for _ in range(10):
+        assert spin(client, email='done@example.com').status_code == 200
+    client.post('/api/ambassadors', json=dict(name='Zero Person', email='zero@example.com'))
+    st = admin.get('/api/admin/challenge-push', headers=ADMIN).json
+    assert st['pending'] == 2 and st['goal'] == 10 and 'DOMA' in st['reward']
+    t = admin.post('/api/admin/challenge-push', json={'test_to': 'me@example.com'}, headers=ADMIN).json
+    assert t['test_status'] == 'sent' and sent[-1][0] == 'me@example.com' and sent[-1][1].startswith('[TEST]')
+    assert admin.get('/api/admin/challenge-push', headers=ADMIN).json['pending'] == 2  # a test doesn't count
+    assert admin.post('/api/admin/challenge-push', json={'confirm': 'SEND'}, headers=ADMIN).json['total'] == 2
+    for _ in range(300):
+        if not admin.get('/api/admin/challenge-push', headers=ADMIN).json['running']:
+            break
+        threading.Event().wait(0.02)
+    real = {to: (s, t) for to, s, t in sent if to != 'me@example.com' and 'more ticket' in s}
+    assert set(real) == {'three@example.com', 'zero@example.com'}
+    assert real['three@example.com'][0] == '🏆 Test, just 7 more tickets to dinner at DOMA'
+    assert "You're at 3 of 10" in real['three@example.com'][1] and '?ref=' in real['three@example.com'][1]
+    assert 'Maccabee Shield' in real['zero@example.com'][1]
+    assert admin.get('/api/admin/challenge-push', headers=ADMIN).json['pending'] == 0

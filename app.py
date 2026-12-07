@@ -1358,6 +1358,56 @@ def create_app(db_path=None):
         threading.Thread(target=run, daemon=True).start()
         return jsonify(ok=True, total=len(ids))
 
+    push_job = {'running': False, 'sent': 0, 'failed': 0, 'total': 0}
+
+    @app.get('/api/admin/challenge-push')
+    def push_status():
+        with connect() as c:
+            camp = core.get_campaign(c)
+            people = core.challenge_recipients(c, camp)
+            goal = int(camp.get('referral_threshold') or 10)
+            near = sum(1 for a in people if core.ambassador_stats(c, a)[0] >= goal - 3)
+        return jsonify(pending=len(people), near=near, goal=goal, reward=core.challenge_reward(camp), smtp=core.smtp_configured(), **push_job)
+
+    @app.post('/api/admin/challenge-push')
+    def push_send():
+        """Email every link owner under the goal how many more tickets they need. Each person gets it once."""
+        d = request.get_json(silent=True) or {}
+        test_to = str(d.get('test_to', '')).strip()
+        if test_to:  # a copy of the email the first person on the list would get
+            if not core.EMAIL_RE.fullmatch(test_to):
+                return jsonify(error='Enter a valid email for the test.'), 400
+            with connect() as c:
+                camp = core.get_campaign(c)
+                people = core.challenge_recipients(c, camp)
+                if not people:
+                    return jsonify(error='Nobody is left to send to.'), 409
+                return jsonify(ok=True, test_status=core.send_challenge_email(c, camp, people[0], to=test_to), sample=people[0]['name'])
+        if d.get('confirm') != 'SEND':
+            return jsonify(error='Confirm to send.'), 400
+        if not core.smtp_configured():
+            return jsonify(error='Email sending is not set up (SMTP settings).'), 409
+        if push_job['running'] or blast_job['running'] or share_job['running']:
+            return jsonify(error='Already sending.'), 409
+        with connect() as c:
+            ids = [a['id'] for a in core.challenge_recipients(c, core.get_campaign(c))]
+            core.log(c, actor(), 'challenge_push_started', count=len(ids))
+        push_job.update(running=True, sent=0, failed=0, total=len(ids))
+
+        def run():
+            try:
+                for aid in ids:
+                    with connect() as c:
+                        a = c.execute('SELECT * FROM ambassadors WHERE id=?', (aid,)).fetchone()
+                        st = core.send_challenge_email(c, core.get_campaign(c), a) if a else 'skipped'
+                    push_job['sent' if st == 'sent' else 'failed'] += 1
+                    time.sleep(1)  # gentle on the Gmail sending limit
+            finally:
+                push_job['running'] = False
+
+        threading.Thread(target=run, daemon=True).start()
+        return jsonify(ok=True, total=len(ids))
+
     @app.post('/api/admin/ambassadors/<int:aid>/reward')
     def admin_ambassador_reward(aid):
         d = request.get_json(silent=True) or {}

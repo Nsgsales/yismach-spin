@@ -154,6 +154,10 @@
         <label class="small">Message ({first} = their first name)<textarea id="waMsg" rows="6" style="width:100%"></textarea></label>
         <div class="row" style="margin:8px 0"><span class="muted small" id="waCount"></span><button class="btn sm" id="waReset">Clear ticks</button></div>
         <div class="table-wrap" style="max-height:60vh;overflow:auto"><table><tbody id="waRows"></tbody></table></div></div>
+      <div class="card" id="pushCard"><h3>Ambassador challenge: “how many more to DOMA”</h3>
+        <p class="muted small" style="margin-top:0">Emails everyone with a share link who is under the goal, each with their own progress (“You’re at 3 of 10, just 7 more”), their link, a WhatsApp button and tips. People who already reached the goal are skipped. Each person gets it once, so pressing Send again only finishes anyone who was missed.</p>
+        <div class="row" style="margin-bottom:8px"><input id="pushTest" type="email" placeholder="Send a test copy to…" style="flex:1"><button class="btn sm" id="pushTestGo">Send test</button></div>
+        <div class="row"><span class="muted small" id="pushCount"></span><button class="btn primary" id="pushGo">Send challenge emails</button></div></div>
       <div class="card" id="sumCard"><h3>Tell sharers who entered through their link</h3>
         <p class="muted small" style="margin-top:0">New sales through a link now email the link owner right away. This sends a one-time catch-up email to everyone who already had sales through their link, listing each buyer’s name and amount so they can thank them. Each person gets it once.</p>
         <div class="row"><span class="muted small" id="sumCount"></span><button class="btn primary" id="sumGo">Send catch-up emails</button></div></div>

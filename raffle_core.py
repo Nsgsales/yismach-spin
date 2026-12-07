@@ -1122,6 +1122,94 @@ def ambassador_notice(c, amb, entries, campaign):
 
 
 AMB_SUMMARY_KEY = 'ambassador_summaries_sent'
+CHALLENGE_PUSH_KEY = 'challenge_push_20261207'  # who got the 'how many more to DOMA' email
+CHALLENGE_REWARD = 'dinner for two at DOMA (a $180 gift certificate)'
+
+
+def challenge_reward(campaign):
+    return (campaign.get('referral_reward') or '').strip() or CHALLENGE_REWARD
+
+
+def challenge_recipients(c, campaign):
+    """Link owners still under the challenge goal who haven't had the push email: [ambassador row]."""
+    goal = int(campaign.get('referral_threshold') or 10)
+    sent = set(json.loads((c.execute('SELECT value FROM settings WHERE key=?', (CHALLENGE_PUSH_KEY,)).fetchone() or ['[]'])[0]))
+    out, seen = [], set()
+    for a in c.execute("SELECT * FROM ambassadors WHERE email!='' ORDER BY id"):
+        k = a['email'].strip().lower()
+        if k in sent or k in seen:
+            continue
+        seen.add(k)
+        if ambassador_stats(c, a)[0] < goal:
+            out.append(a)
+    return out
+
+
+def challenge_email(c, campaign, amb):
+    """(subject, text, html) telling one link owner how many more tickets they need for the reward."""
+    goal = int(campaign.get('referral_threshold') or 10)
+    sold, _ = ambassador_stats(c, amb)
+    left = max(goal - sold, 1)
+    reward = challenge_reward(campaign)
+    short = 'dinner at DOMA' if 'DOMA' in reward.upper() else reward
+    first = amb['name'].split()[0] if amb['name'] else 'there'
+    link = f"{SITE_URL}/?ref={amb['code']}"
+    wa_text = f"{campaign.get('share_text') or 'Spin the dreidel and win a year of fine dining:'} {link}"
+    wa = 'https://wa.me/?text=' + urllib.parse.quote(wa_text)
+    subject = f"🏆 {first}, just {left} more ticket{'s' if left != 1 else ''} to {short}"
+    shield = (f"Tell them about the new Maccabee Shield: ${int(campaign['magen_fee'])} up front and their number never costs more than "
+              f"${int(campaign['magen_cap'])}. No scary big numbers!") if magen_on(campaign) else ''
+    tips = ['Post your link on your WhatsApp status today',
+            'Send it to your family group and close friends',
+            'Your own tickets count too: buy one more for yourself or a gift'] + ([shield] if shield else [])
+    where = f"You're at {sold} of {goal}." if sold else "You haven't started yet, and it's not too late!"
+    text = (f"Hi {first},\n\nThe Yismach Ambassador Challenge is still on! Reach {goal} tickets (your own tickets count too) "
+            f"and you win {reward}.\n\n{where} Just {left} more to go!\n\nEasy ways to get there:\n"
+            + '\n'.join('• ' + t for t in tips)
+            + f"\n\nYour personal link (every ticket bought through it counts for you):\n{link}\n\nShare on WhatsApp: {wa}\n\n"
+              f"Thank you for helping {campaign['org_name']}!")
+    pct = min(100, round(sold * 100 / goal))
+    tip_rows = ''.join(f'<tr><td style="padding:5px 10px 5px 0;vertical-align:top;color:#f2d084">&#10003;</td>'
+                       f'<td style="padding:5px 0;color:#e6dccb">{html.escape(t)}</td></tr>' for t in tips)
+    html_body = f'''<div style="background:#07080c;padding:32px 12px;font-family:Georgia,serif;color:#f4ecdc">
+<div style="max-width:520px;margin:auto;border:1px solid #6b5426;border-radius:18px;padding:32px;background:#0f1118">
+<p style="letter-spacing:4px;text-transform:uppercase;font-size:11px;color:#d4a64a;margin:0">The Yismach Ambassador Challenge</p>
+<h1 style="font-size:28px;line-height:1.2;color:#f2d084;margin:8px 0 14px">{html.escape(first)}, you&rsquo;re {left} away!</h1>
+<p style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#e6dccb;margin:0">Reach <b style="color:#fff6e3">{goal} tickets</b> (your own tickets count too) and you win <b style="color:#ffe3a3">{html.escape(reward)}</b>.</p>
+<div style="border:2px solid #f2d084;border-radius:18px;background:#1d170b;padding:22px 18px;text-align:center;margin:20px 0">
+<p style="margin:0;font-family:Arial,sans-serif;font-size:12px;font-weight:bold;letter-spacing:3px;text-transform:uppercase;color:#f2d084">Your progress</p>
+<p style="margin:6px 0 0;font-size:46px;line-height:1;color:#fff6e3;font-weight:bold">{sold}<span style="color:#a79f8f;font-size:28px"> / {goal}</span></p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:14px 0 0;border-radius:999px;background:#2a2418"><tr>
+<td width="{max(pct, 3)}%" style="height:12px;border-radius:999px;background:#d4a64a;font-size:0;line-height:0">&nbsp;</td><td style="font-size:0;line-height:0">&nbsp;</td></tr></table>
+<p style="margin:12px 0 0;font-family:Arial,sans-serif;font-size:17px;color:#ffe3a3;font-weight:bold">Just {left} more ticket{'s' if left != 1 else ''} to go!</p></div>
+<p style="font-family:Arial,sans-serif;font-size:13px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#d4a64a;margin:0 0 6px">Easy ways to get there</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;margin:0 0 20px">{tip_rows}</table>
+<p style="font-family:Arial,sans-serif;font-size:14px;line-height:1.6;color:#e6dccb;margin:0 0 8px">Your personal link. Every ticket bought through it counts for you:</p>
+<p style="font-family:Arial,sans-serif;font-size:14px;margin:0 0 16px;word-break:break-all"><a href="{html.escape(link)}" style="color:#f2d084">{html.escape(link)}</a></p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto"><tr><td align="center" bgcolor="#25d366" style="border-radius:999px;background:#25d366">
+<a href="{html.escape(wa)}" style="display:inline-block;padding:15px 30px;font-family:Arial,sans-serif;font-size:16px;font-weight:bold;color:#06140b;text-decoration:none;border-radius:999px">Share on WhatsApp &rarr;</a></td></tr></table>
+<p style="font-family:Arial,sans-serif;font-size:13px;color:#a79f8f;margin-top:24px">Thank you for helping {html.escape(campaign['org_name'])}!</p>
+</div></div>'''
+    return subject, text, html_body
+
+
+def send_challenge_email(c, campaign, amb, to=None):
+    """Send the push email (to the link owner, or a test copy to `to`). Records it; marks the owner done when sent."""
+    subject, text, html_body = challenge_email(c, campaign, amb)
+    if to:
+        subject = '[TEST] ' + subject
+    addr = to or amb['email']
+    status, err, sent_at = smtp_send(addr, subject, text, html_body)
+    c.execute('INSERT INTO emails(entry_id,to_addr,subject,body_text,body_html,status,error,sent_at) VALUES(?,?,?,?,?,?,?,?)',
+              (None, addr, subject, text, html_body, status, err, sent_at))
+    log(c, 'system', 'challenge_push_' + status, to=addr, error=err)
+    if status == 'sent' and not to:
+        row = c.execute('SELECT value FROM settings WHERE key=?', (CHALLENGE_PUSH_KEY,)).fetchone()
+        sent = set(json.loads(row[0]) if row else [])
+        sent.add(amb['email'].strip().lower())
+        c.execute('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', (CHALLENGE_PUSH_KEY, json.dumps(sorted(sent))))
+    c.commit()
+    return status
 
 
 def link_entries(c, amb):

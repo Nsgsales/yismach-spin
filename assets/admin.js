@@ -342,7 +342,7 @@
   /* ambassadors (share-and-earn links) */
   const REWARD = { none: '—', earned: 'Reward due', fulfilled: 'Reward given' };
   async function loadAmb() {
-    const d = await api('/api/admin/ambassadors'); S.amb = d; loadShare(); blastPrefill().then(() => blastStatus()); loadSum(); loadWa();
+    const d = await api('/api/admin/ambassadors'); S.amb = d; loadShare(); blastPrefill().then(() => blastStatus()); loadSum(); loadPush(); loadWa();
     $('ambIntro').textContent = `${d.ambassadors.length} personal links. Counts are paid entries made by other people through each link (a person’s own entries don’t count). Donors get a link automatically after they spin; you can also create one here for a volunteer.${d.reward ? ` Public reward: ${d.reward} at ${d.threshold} entries.` : ' No reward is shown publicly.'}`;
     renderAmb();
   }
@@ -485,6 +485,23 @@
       if (d.running) setTimeout(loadSum, 3000);
     } catch (err) { $('sumCount').textContent = err.message; }
   }
+  async function loadPush() {
+    try { const d = await api('/api/admin/challenge-push');
+      $('pushCount').textContent = d.running ? `Sending… ${d.sent + d.failed} of ${d.total} done.`
+        : (d.total ? `Last run: ${d.sent} sent${d.failed ? `, ${d.failed} failed (see Emails)` : ''}. ` : '') + `${d.pending} ${d.pending === 1 ? 'person' : 'people'} under ${d.goal} to send to (${d.near} within 3 of the goal).` + (d.smtp ? '' : ' Email sending is not set up.');
+      $('pushGo').disabled = d.running || !d.pending || !d.smtp;
+      if (d.running) setTimeout(loadPush, 3000);
+    } catch (err) { $('pushCount').textContent = err.message; }
+  }
+  $('pushTestGo').addEventListener('click', async () => {
+    try { const r = await api('/api/admin/challenge-push', { method: 'POST', body: { test_to: $('pushTest').value } }); toast(`Test (as ${r.sample}) ${r.test_status}`, r.test_status !== 'sent'); }
+    catch (err) { toast(err.message, true); }
+  });
+  $('pushGo').addEventListener('click', async () => {
+    if (!confirm('Email everyone under the goal how many more tickets they need?')) return;
+    try { const r = await api('/api/admin/challenge-push', { method: 'POST', body: { confirm: 'SEND' } }); toast(`Sending to ${r.total}…`); loadPush(); }
+    catch (err) { toast(err.message, true); }
+  });
   $('sumGo').addEventListener('click', async () => {
     if (!confirm('Email each sharer a list of who entered through their link so far?')) return;
     try { const r = await api('/api/admin/ambassador-summaries', { method: 'POST', body: { confirm: 'SEND' } }); toast(`Sending to ${r.total}…`); loadSum(); }
