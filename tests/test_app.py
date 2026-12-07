@@ -25,6 +25,7 @@ def no_promo(monkeypatch):
     monkeypatch.setattr(core, 'HALF_GO_LIVE', '')
     monkeypatch.setattr(core, 'BOGO_END', '')
     monkeypatch.setattr(core, 'DREIDEL_END', '')
+    monkeypatch.setattr(core, 'DREIDEL_EXTEND_TO', '')
 
 
 @pytest.fixture

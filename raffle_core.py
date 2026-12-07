@@ -263,6 +263,14 @@ def init_db(path):
                 camp.update(dreidel_start=start, dreidel_end=DREIDEL_END)
                 c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
             c.execute("INSERT INTO settings(key,value) VALUES('dreidel_20261205','1')")
+        if DREIDEL_EXTEND_TO and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='dreidel_20261212_ext'").fetchone():
+            row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
+            camp = json.loads(row[0]) if row else {}
+            now_s = datetime.now(TZ).strftime('%Y-%m-%dT%H:%M')
+            if now_s < DREIDEL_EXTEND_TO:  # approved: the dreidel runs until the end of Chanukah
+                camp.update(dreidel_start=camp.get('dreidel_start') or now_s, dreidel_end=DREIDEL_EXTEND_TO)
+                c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
+            c.execute("INSERT INTO settings(key,value) VALUES('dreidel_20261212_ext','1')")
         if HALF_GO_LIVE and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='half_20261202_on'").fetchone():
             row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
             camp = json.loads(row[0]) if row else {}
@@ -1465,6 +1473,7 @@ def mailin_count(c, email, name, street, zip_code):
 
 BOGO_END = '2026-12-02T19:00'  # buy 1 get 1 runs from the deploy until then
 DREIDEL_END = '2026-12-06T23:00'  # Chanukah dreidel runs from the deploy until Sunday 11 PM
+DREIDEL_EXTEND_TO = '2026-12-12T23:59'  # extended through the end of Chanukah (Motzei Shabbos 12-12)
 HALF_GO_LIVE = '2026-12-02T10:00'  # approved start of the half-price popup (one-time setter in init_db)
 
 
