@@ -546,7 +546,7 @@ function promoPop(c) {
   if (seen) return;
   setTimeout(() => {
     if (!$('reveal').hidden || document.querySelector('dialog[open]') || document.body.style.overflow === 'hidden' || !$('dreidelPop').hidden) return;
-    if ((state.campaign || {}).dreidel_active && !DP.prize) return;
+    if ((state.campaign || {}).dreidel_active && dpCanSpin()) return;
     $('promoPop').hidden = false;
     try { sessionStorage.setItem('promoSeen', endIso); } catch (e) { /* storage blocked */ }
     if (gsap && !reduced) gsap.fromTo('.pp-card', { opacity: 0, scale: 0.8, y: 30 }, { opacity: 1, scale: 1, y: 0, duration: 0.6, ease: 'back.out(1.7)' });
@@ -1040,6 +1040,10 @@ function dpUsable() {  // a discount / buy-1-get-1 prize that can still be appli
   const p = DP.prize;
   return !!(p && !p.used && (p.kind === 'pct' || p.kind === 'bogo') && Date.parse(p.expires_at) > Date.now());
 }
+const dpNextAt = (p) => (p ? (p.next_at ? Date.parse(p.next_at) : Date.parse(p.expires_at) + 22 * 3600000) : 0);
+function dpCanSpin() {  // no spin yet on this device, or 24 hours have passed since the last one
+  return !DP.prize || (!dpUsable() && dpNextAt(DP.prize) <= Date.now());
+}
 function dpApplies() {  // ... to this checkout: random-number spin, same email, no blitz running
   return dpUsable() && pkgNow() === 'spin' && !state.blitz && $('email').value.trim().toLowerCase() === (DP.prize.email || '').toLowerCase();
 }
@@ -1057,19 +1061,28 @@ function dpRender() {
       if (!$('dpResult').hidden) $('dpLeft').textContent = dpLeftText(ms);
     };
     tick(); DP.timer = setInterval(tick, 1000);
-  } else if (c.dreidel_active && !p) {
-    btn.hidden = false; $('dbH').textContent = 'Chanukah gift: spin the dreidel FREE'; $('dbS').textContent = 'Everyone gets a spin · win up to a FREE ticket';
+  } else if (c.dreidel_active && dpCanSpin()) {
+    btn.hidden = false; $('dbH').textContent = p ? 'Your next free dreidel spin is ready!' : 'Chanukah gift: spin the dreidel FREE';
+    $('dbS').textContent = 'A free spin every day · win up to a FREE ticket';
+  } else if (c.dreidel_active && p) {
+    btn.hidden = false; $('dbH').textContent = 'Chanukah dreidel: a free spin every day';
+    const tick = () => {
+      const ms = dpNextAt(p) - Date.now();
+      if (ms <= 0) { clearInterval(DP.timer); dpRender(); return; }
+      $('dbS').textContent = `Your next free spin in ${dpLeftText(ms)}`;
+    };
+    tick(); DP.timer = setInterval(tick, 1000);
   } else btn.hidden = true;
 }
 function dpShow(which) { for (const id of ['dpIntro', 'dpSpin', 'dpResult']) $(id).hidden = id !== which; }
 function dpOpen() {
   const pop = $('dreidelPop');
-  if (DP.prize) dpResult(DP.prize, false); else {
+  if (!dpCanSpin()) dpResult(DP.prize, false); else {
     dpShow('dpIntro'); $('dpErr').textContent = '';
-    if (!$('dpName').value) $('dpName').value = $('name').value; if (!$('dpEmail').value) $('dpEmail').value = $('email').value;
+    if (!$('dpName').value) $('dpName').value = $('name').value || (DP.prize && DP.prize.who) || ''; if (!$('dpEmail').value) $('dpEmail').value = $('email').value || (DP.prize && DP.prize.email) || '';
   }
   const odds = (state.campaign || {}).dreidel_odds || [];
-  $('dpOdds').innerHTML = odds.length ? 'Chances: ' + odds.map(o => `${esc(o.name)} ${o.chance}%`).join(' · ') + '. One spin per person. <a href="/rules" target="_blank">Official Rules</a>' : '';
+  $('dpOdds').innerHTML = odds.length ? 'Chances: ' + odds.map(o => `${esc(o.name)} ${o.chance}%`).join(' · ') + '. A free spin every 24 hours. <a href="/rules" target="_blank">Official Rules</a>' : '';
   pop.hidden = false;
   if (gsap && !reduced) gsap.fromTo('.dp-card', { opacity: 0, scale: 0.85, y: 30 }, { opacity: 1, scale: 1, y: 0, duration: 0.6, ease: 'back.out(1.7)' });
   setTimeout(() => (DP.prize ? $('dpUse') : ($('dpName').value ? $('dpGo') : $('dpName'))).focus({ preventScroll: true }), 60);
@@ -1092,6 +1105,9 @@ function dpResult(p, fresh) {
       : 'You won <b>Buy 1, get 1 FREE</b>! Spin once and we add a <b>2nd entry free</b>.';
     clock.hidden = false; $('dpLeft').textContent = dpLeftText(Date.parse(p.expires_at) - Date.now()); use.textContent = 'Use my prize · spin now';
   }
+  const next = dpNextAt(p) - Date.now();
+  if (next > 0 && !dpUsable()) $('dpRp').innerHTML += `<br><span class="small">Come back in <b>${Math.ceil(next / 3600000)} hour${Math.ceil(next / 3600000) === 1 ? '' : 's'}</b> for another free spin!</span>`;
+  else if (next > 0) $('dpRp').innerHTML += '<br><span class="small">And you get another free spin tomorrow!</span>';
   if (fresh && p.kind === 'free') celebrate();
 }
 async function dpSpinAnim(letter) {
@@ -1116,7 +1132,7 @@ $('dpForm').addEventListener('submit', async (e) => {
       body: JSON.stringify({ name, email, consent_rules: true }) }), sleep(0)]);
     const d = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(d.error || 'The dreidel couldn’t spin. Please try again.');
-    const p = Object.assign({}, d.result, { email });
+    const p = Object.assign({}, d.result, { email, who: name });
     if (!d.already) await dpSpinAnim(p.hebrew);
     dpSave(p);
     if (!$('name').value) $('name').value = name; if (!$('email').value) $('email').value = email;
@@ -1138,7 +1154,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('drei
 $('email').addEventListener('input', () => applyPkg());
 function dreidelArrive(c) {
   dpRender();
-  if (!c.dreidel_active || DP.prize || DP.auto) return;
+  if (!c.dreidel_active || !dpCanSpin() || DP.auto) return;
   DP.auto = true;
   let seen = false;
   try { seen = sessionStorage.getItem('dreidelSeen') === '1'; } catch (e) { /* storage blocked */ }

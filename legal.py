@@ -105,7 +105,7 @@ def dreidel_rules(camp):
                      for k, v in core.DREIDEL_PRIZES.items())
     hours = core.DREIDEL_PRIZE_SECONDS // 3600
     return [f'(c) Chanukah dreidel. From {fmt_dt(camp["dreidel_start"])} to {fmt_dt(camp["dreidel_end"])}, anyone '
-            f'eligible may spin a free online dreidel once per email address; no donation is needed to spin. The dreidel lands at random on one '
+            f'eligible may spin a free online dreidel once every 24 hours per email address; no donation is needed to spin. The dreidel lands at random on one '
             f'letter: {odds}. A Gimel free entry is issued at once, from the same pool, and is treated like every other entry. '
             f'Nun, Hei and Shin prizes apply to one online random-number entry made with the same email within {hours} hours of the spin, '
             f'cannot be combined with other offers, have no cash value and are not transferable. A Shin prize adds one free entry after that '

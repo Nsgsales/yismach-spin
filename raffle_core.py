@@ -204,7 +204,7 @@ SCHEMA = [
         token TEXT PRIMARY KEY, entry_id INTEGER NOT NULL, email TEXT NOT NULL, created REAL NOT NULL,
         claimed_at REAL, used_request_id TEXT, customer TEXT, payment_method TEXT, card TEXT)''',
     '''CREATE TABLE IF NOT EXISTS dreidel_spins (
-        token TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE, name TEXT NOT NULL, phone TEXT, letter TEXT NOT NULL,
+        token TEXT PRIMARY KEY, email TEXT NOT NULL COLLATE NOCASE, name TEXT NOT NULL, phone TEXT, letter TEXT NOT NULL,
         created REAL NOT NULL, expires REAL NOT NULL, ip TEXT, marketing_opt_in INTEGER NOT NULL DEFAULT 0,
         used_request_id TEXT, used_entry_id INTEGER, free_number INTEGER)''',
     '''CREATE TABLE IF NOT EXISTS drawings (
@@ -223,6 +223,14 @@ def init_db(path):
     with connect(path) as c:
         for s in SCHEMA:
             c.execute(s)
+        # dreidel: one spin every 24 hours per email (was once ever): drop the old UNIQUE on email, keep every spin
+        old = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='dreidel_spins'").fetchone()
+        if old and 'UNIQUE' in old[0]:
+            c.execute('ALTER TABLE dreidel_spins RENAME TO dreidel_spins_once')
+            c.execute(next(s for s in SCHEMA if 'dreidel_spins' in s))
+            c.execute('INSERT INTO dreidel_spins SELECT * FROM dreidel_spins_once')
+            c.execute('DROP TABLE dreidel_spins_once')
+        c.execute('CREATE INDEX IF NOT EXISTS dreidel_spins_email ON dreidel_spins(email COLLATE NOCASE, created)')
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('max_tickets',?)", (str(DEFAULT_MAX_TICKETS),))
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('campaign',?)", (json.dumps(DEFAULT_CAMPAIGN),))
         # 2026-12-01 18:30: organizer approved a 3-hour half-price blitz, once (admin can change or clear it afterwards)
@@ -1014,7 +1022,7 @@ def dreidel_email_block(campaign):
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto">{rows}</table>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:20px auto 0"><tr><td align="center" bgcolor="#d4a64a" style="border-radius:999px;background:#d4a64a">
 <a href="{url}" style="display:inline-block;padding:16px 34px;font-family:Arial,sans-serif;font-size:17px;font-weight:bold;color:#0f1118;text-decoration:none;border-radius:999px">SPIN THE DREIDEL &rarr;</a></td></tr></table>
-<p style="margin:12px 0 0;font-family:Arial,sans-serif;font-size:13px;color:#cdbf9f">One spin per person &middot; prizes last 2 hours</p></div>'''
+<p style="margin:12px 0 0;font-family:Arial,sans-serif;font-size:13px;color:#cdbf9f">A free spin every 24 hours &middot; prizes last 2 hours</p></div>'''
     return text, h
 
 
@@ -1385,6 +1393,7 @@ DREIDEL_PRIZES = {
 }
 DREIDEL_LETTERS = {'nun': 'נ', 'hei': 'ה', 'shin': 'ש', 'gimel': 'ג'}
 DREIDEL_PRIZE_SECONDS = 2 * 3600  # a prize must be used within 2 hours
+DREIDEL_RESPIN_SECONDS = 24 * 3600  # a new free spin every 24 hours per email
 DREIDEL_CHECKOUT_GRACE = 15 * 60  # someone who opened the card form just before it expired still gets it
 DREIDEL_KEYS = ('dreidel_start', 'dreidel_end')
 
@@ -1408,7 +1417,8 @@ def dreidel_public(row):
     chance, kind, value, name, text = DREIDEL_PRIZES[row['letter']]
     return dict(token=row['token'], letter=row['letter'], hebrew=DREIDEL_LETTERS[row['letter']], name=name, prize=text, kind=kind,
                 pct=value if kind == 'pct' else 0, expires_at=datetime.fromtimestamp(row['expires'], timezone.utc).isoformat().replace('+00:00', 'Z'),
-                used=bool(row['used_request_id']), free_number=row['free_number'])
+                used=bool(row['used_request_id']), free_number=row['free_number'],
+                next_at=datetime.fromtimestamp(row['created'] + DREIDEL_RESPIN_SECONDS, timezone.utc).isoformat().replace('+00:00', 'Z'))
 
 
 def dreidel_amount(n, unit, pct):

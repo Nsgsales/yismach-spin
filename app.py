@@ -255,8 +255,8 @@ def create_app(db_path=None):
         c = connect()
         try:
             c.execute('BEGIN IMMEDIATE')
-            prior = c.execute('SELECT * FROM dreidel_spins WHERE email=?', (email,)).fetchone()
-            if prior:  # one spin per email: show what they already won
+            prior = c.execute('SELECT * FROM dreidel_spins WHERE email=? ORDER BY created DESC LIMIT 1', (email,)).fetchone()
+            if prior and now - prior['created'] < core.DREIDEL_RESPIN_SECONDS:  # one spin per 24 hours: show what they won
                 c.rollback()
                 return jsonify(already=True, result=core.dreidel_public(prior))
             camp = core.get_campaign(c)

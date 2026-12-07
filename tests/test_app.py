@@ -1250,3 +1250,35 @@ def test_challenge_push_goes_only_to_people_under_goal(client, admin, monkeypatc
     assert "You're at 3 of 10" in real['three@example.com'][1] and '?ref=' in real['three@example.com'][1]
     assert 'Maccabee Shield' in real['zero@example.com'][1]
     assert admin.get('/api/admin/challenge-push', headers=ADMIN).json['pending'] == 0
+
+
+def test_dreidel_spin_again_after_24_hours(client, admin, tmp_path, monkeypatch):
+    dreidel_on(admin)
+    monkeypatch.setattr(core, 'dreidel_draw', lambda: 'nun')
+    first = dspin(client, 'daily@example.com').json
+    assert first['already'] is False and first['result']['next_at']
+    again = dspin(client, 'daily@example.com').json
+    assert again['already'] is True and again['result']['token'] == first['result']['token']
+    with sqlite3.connect(tmp_path / 'r.sqlite') as raw:  # a day passes
+        raw.execute('UPDATE dreidel_spins SET created=created-86500, expires=expires-86500')
+    monkeypatch.setattr(core, 'dreidel_draw', lambda: 'hei')
+    nxt = dspin(client, 'DAILY@example.com').json
+    assert nxt['already'] is False and nxt['result']['name'] == 'Hei' and nxt['result']['token'] != first['result']['token']
+    assert dspin(client, 'daily@example.com').json['result']['token'] == nxt['result']['token']
+    assert 'once every 24 hours per email' in json.dumps(client.get('/api/legal').json['docs']['rules'])
+
+
+def test_dreidel_old_once_only_table_is_upgraded(tmp_path):
+    db = tmp_path / 'old.sqlite'
+    with sqlite3.connect(db) as raw:
+        raw.execute('''CREATE TABLE dreidel_spins (
+            token TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE, name TEXT NOT NULL, phone TEXT, letter TEXT NOT NULL,
+            created REAL NOT NULL, expires REAL NOT NULL, ip TEXT, marketing_opt_in INTEGER NOT NULL DEFAULT 0,
+            used_request_id TEXT, used_entry_id INTEGER, free_number INTEGER)''')
+        raw.execute("INSERT INTO dreidel_spins(token,email,name,letter,created,expires) VALUES('t1','a@example.com','A','nun',1,2)")
+    core.init_db(str(db))
+    core.init_db(str(db))
+    with sqlite3.connect(db) as raw:
+        assert 'UNIQUE' not in raw.execute("SELECT sql FROM sqlite_master WHERE name='dreidel_spins'").fetchone()[0]
+        raw.execute("INSERT INTO dreidel_spins(token,email,name,letter,created,expires) VALUES('t2','a@example.com','A','hei',3,4)")
+        assert raw.execute('SELECT COUNT(*) FROM dreidel_spins').fetchone()[0] == 2
