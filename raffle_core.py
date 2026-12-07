@@ -86,6 +86,7 @@ DEFAULT_CAMPAIGN = {
     "sales_paused": False,
     # Buy 2 get 1 free: during this window (New York time) every 2 paid online entries earn a free bonus entry.
     "promo_start": "2026-12-01T09:30", "promo_end": "2026-12-02T10:00", "promo_buy": 2,  # buy N paid, get 1 free
+    "magen_fee": 54, "magen_cap": 150,  # Magen spin: pay $54 up front, your number never costs more than $150 (0 = off)
     # Half-price second spin: right after a full-price spin, a 90-second offer to spin again and pay half the number.
     # New York time; a blank end keeps it running until it is turned off.
     "half_start": "", "half_end": "",
@@ -130,7 +131,7 @@ DEFAULT_CAMPAIGN = {
 
 PUBLIC_CAMPAIGN_KEYS = ["org_name", "presents", "title", "subtitle", "headline", "intro", "tagline", "prize_title",
                         "prize_description", "dining_each", "prize_items", "progress_min", "prize_image", "reveal_image", "reveal_caption", "hero_images", "hero_source", "referral_enabled", "referral_threshold", "referral_reward", "referral_terms", "music_source", "music_autostart", "music_youtube", "music_title", "music_url", "restaurants", "transport", "winners", "drawing_date",
-                        "start_at", "end_at", "promo_start", "promo_end", "promo_buy", "half_start", "half_end", "blitz_start", "blitz_end", "dreidel_start", "dreidel_end", "prizes_confirmed", "share_text",
+                        "start_at", "end_at", "promo_start", "promo_end", "promo_buy", "magen_fee", "magen_cap", "half_start", "half_end", "blitz_start", "blitz_end", "dreidel_start", "dreidel_end", "prizes_confirmed", "share_text",
                         "org_legal_name", "org_nonprofit_status", "org_ein", "org_address", "org_email", "org_phone",
                         "campaign_purpose", "campaign_number", "rules_version", "free_entry_enabled", "min_age",
                         "eligible_regions", "entries_per_person", "mailin_per_person", "prize_arv", "winner_info", "drawing_method"]
@@ -724,7 +725,7 @@ def render_email(campaign, entry, link=None, group=None):
     if entry['status'] == 'free' and 'package' in entry.keys() and entry['package'] == BONUS_PACKAGE:
         amount = f'Free bonus entry ({promo_label(campaign)})'
     pkg = entry['package'] if 'package' in entry.keys() else 'spin'
-    if (pkg in PACKAGES or pkg in OFFLINE_PACKAGES or pkg == HALF_PACKAGE) and entry['status'] != 'free':
+    if (pkg in PACKAGES or pkg in OFFLINE_PACKAGES or pkg in (HALF_PACKAGE, MAGEN_PACKAGE)) and entry['status'] != 'free':
         amount += f" ({PACKAGE_LABELS[pkg]})"
     number = ' & #'.join(str(e['number']) for e in group)
     vals = _Safe(name=entry['name'], number=number, amount=amount,
@@ -827,7 +828,7 @@ def promo_paid(c, campaign, email):
     w = promo_window(campaign)
     if not w:
         return 0
-    return c.execute("""SELECT COUNT(*) FROM entries WHERE status='paid' AND package IN ('spin','chai')
+    return c.execute("""SELECT COUNT(*) FROM entries WHERE status='paid' AND package IN ('spin','chai','magen')
                         AND lower(email)=lower(?) AND created>=? AND created<?""", (email, *w)).fetchone()[0]
 
 
@@ -1336,13 +1337,35 @@ HALF_PACKAGE = 'half'  # half-price spin offered right after a full-price spin
 HALF_OFFER_SECONDS = 90  # what the donor sees
 HALF_GRACE_SECONDS = 30  # slow connections
 HALF_CHECKOUT_SECONDS = 15 * 60  # time to finish the card form once they said yes
-PACKAGE_LABELS = {'dreidel': 'Chanukah dreidel prize', 'half': 'Half price (50% off)', 'spin': 'Spin', 'chai': 'Fixed price $180', 'check': 'Check', 'cash': 'Cash'}
+PACKAGE_LABELS = {'magen': 'Maccabee Shield', 'dreidel': 'Chanukah dreidel prize', 'half': 'Half price (50% off)', 'spin': 'Spin', 'chai': 'Fixed price $180', 'check': 'Check', 'cash': 'Cash'}
 OFFLINE_PACKAGES = ('check', 'cash')  # paid in person; recorded by staff, never charged or refunded through Stripe
 
 
 def package_of(value):
     v = str(value or 'spin').strip().lower()
-    return v if v in PACKAGES or v == HALF_PACKAGE else 'spin'
+    return v if v in PACKAGES or v in (HALF_PACKAGE, MAGEN_PACKAGE) else 'spin'
+
+
+MAGEN_PACKAGE = 'magen'  # pay a flat amount up front; the number's amount is capped
+
+
+def magen_on(campaign):
+    return int(campaign.get('magen_fee') or 0) > 0
+
+
+def magen_amount(campaign, number, unit):
+    """Magen spin: the number's amount, capped, plus the up-front amount (cents)."""
+    return min(number * unit, int(campaign['magen_cap']) * 100) + int(campaign['magen_fee']) * 100
+
+
+def magen_max(campaign, unit, max_tickets):
+    return min(max_tickets * unit, int(campaign['magen_cap']) * 100) + int(campaign['magen_fee']) * 100
+
+
+def magen_auth_text(campaign, info):
+    fee, top = int(campaign['magen_fee']) * 100, magen_max(campaign, info['unit_price_cents'], info['max_tickets'])
+    return (f"I authorize {org_display(campaign)} to charge my payment method {money(fee)} plus the randomly assigned donation "
+            f"amount, capped at {money(int(campaign['magen_cap']) * 100)} (Maccabee Shield): between {money(fee + info['unit_price_cents'])} and {money(top)}.")
 
 
 def mailin_count(c, email, name, street, zip_code):
@@ -1459,7 +1482,7 @@ def validate_campaign(data, current):
     for k in ('referral_reward', 'referral_terms'):
         if k in data:
             out[k] = str(data[k] or '').strip()[:600]
-    for k, lo, hi in (('min_age', 13, 99), ('entries_per_person', 0, 1000), ('promo_buy', 1, 10), ('mailin_per_person', 0, 1000), ('claim_days', 1, 365), ('referral_threshold', 1, 360), ('progress_min', 0, 5000)):
+    for k, lo, hi in (('min_age', 13, 99), ('entries_per_person', 0, 1000), ('promo_buy', 1, 10), ('magen_fee', 0, 360), ('magen_cap', 1, 360), ('mailin_per_person', 0, 1000), ('claim_days', 1, 365), ('referral_threshold', 1, 360), ('progress_min', 0, 5000)):
         if k in data:
             try:
                 v = int(data[k])

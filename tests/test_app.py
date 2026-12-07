@@ -1181,3 +1181,42 @@ def test_stripe_dreidel_nun_holds_and_captures_the_discount(stripe_app, monkeypa
     assert cap[-1][2]['amount_to_capture'] == core.dreidel_amount(d['number'], 100, 20) <= 28800
     # used: a new checkout with the same prize is refused before any card hold
     assert c.post('/api/payment-intent', json={'email': 't@example.com', 'request_id': str(uuid.uuid4()), 'dreidel': tok}).status_code == 409
+
+
+# ───────────── Maccabee Shield: $54 up front, the number never costs more than $150 ─────────────
+
+def test_shield_amount_is_capped_number_plus_fee(client):
+    for _ in range(12):
+        d = spin(client, email='shield@example.com', package='magen').json
+        assert d['payment_status'] == 'paid' and d['package'] == 'magen'
+        assert d['amount'] == min(d['number'], 150) + 54
+    assert core.magen_amount(core.DEFAULT_CAMPAIGN, 300, 100) == 20400 and core.magen_amount(core.DEFAULT_CAMPAIGN, 40, 100) == 9400
+
+
+def test_shield_off_when_fee_is_zero(client, admin):
+    admin.put('/api/admin/campaign', json={'magen_fee': 0}, headers=ADMIN)
+    assert spin(client, package='magen').status_code == 409
+    assert 'Maccabee Shield' not in json.dumps(client.get('/api/legal').json['docs']['rules'])
+
+
+def test_shield_in_rules(client):
+    rules = json.dumps(client.get('/api/legal').json['docs']['rules'])
+    assert 'Maccabee Shield' in rules and 'between $55 and $204' in rules
+
+
+def test_stripe_shield_holds_204_and_charges_exact(stripe_app):
+    a, fake = stripe_app
+    c = a.test_client()
+    rid = str(uuid.uuid4())
+    r = c.post('/api/payment-intent', json={'email': 'm@example.com', 'request_id': rid, 'package': 'magen'})
+    assert r.status_code == 200 and r.json['amount'] == 20400
+    pid = r.json['payment_intent']
+    fake.browser_confirms(pid)
+    d = spin(c, email='m@example.com', rid=rid, payment_intent=pid, package='magen').json
+    assert d['payment_status'] == 'paid' and d['amount'] == min(d['number'], 150) + 54
+    assert fake.intents[pid]['amount_received'] == (min(d['number'], 150) + 54) * 100
+    # a shield hold can't be used for a regular spin, which needs the full hold
+    rid2 = str(uuid.uuid4())
+    pid2 = c.post('/api/payment-intent', json={'email': 'm@example.com', 'request_id': rid2, 'package': 'magen'}).json['payment_intent']
+    fake.browser_confirms(pid2)
+    assert spin(c, email='m@example.com', rid=rid2, payment_intent=pid2).status_code == 402

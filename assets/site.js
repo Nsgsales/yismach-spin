@@ -10,7 +10,8 @@ const LETTERS = ['נ', 'ג', 'ה', 'ש'];
 const state = { max: 360, unit: 100, remaining: null, open: true, closedMsg: '', busy: false, requestId: newId(), campaign: null, processor: 'simulated' };
 
 const PKGS = { chai: { n: 1, total: 180, label: 'Fixed price · $180' } };
-const pkgNow = () => { if (state.half) return 'half'; const r = document.querySelector('input[name="pkg"]:checked'); return r && PKGS[r.value] ? r.value : 'spin'; };
+const magenOn = () => +((state.campaign || {}).magen_fee || 0) > 0;
+const pkgNow = () => { if (state.half) return 'half'; const r = document.querySelector('input[name="pkg"]:checked'); return r && (PKGS[r.value] || (r.value === 'magen' && magenOn())) ? r.value : 'spin'; };
 const spinTexts = {};
 function applyPkg() {
   const p = pkgNow(), f = PKGS[p];
@@ -25,6 +26,15 @@ function applyPkg() {
     $('authText').textContent = `I authorize a charge of half the randomly assigned number (rounded down to the dollar), between $1 and ${hmax}.`;
     go.textContent = p === 'half' ? 'Spin at 50% off' : 'Spin at half price';
     if (p === 'spin') $('authLede').innerHTML = `<b>Half-price blitz:</b> you pay <b>half</b> the number you land on. Your card is authorized for up to <b>${hmax}</b>; you’re charged only half your number.`;
+    return;
+  }
+  if (p === 'magen') {
+    const c = state.campaign, fee = c.magen_fee * 100, cap = Math.min(c.magen_cap * 100, state.unit * state.max), top = money(fee + cap);
+    $('dreidelNote').hidden = true;
+    $('authLede').innerHTML = `<b>🛡️ Maccabee Shield:</b> you pay <b>${money(fee)}</b> plus the number you land on, but your number never costs more than <b>${money(cap)}</b>. Your card is authorized for up to <b>${top}</b>.`;
+    $('authBox').innerHTML = `<div><span>Possible donation</span><strong>${money(fee + state.unit)} – ${top}</strong></div><div><span>You’re charged</span><strong>${money(fee)} + your number (max ${money(cap)})</strong></div>`;
+    $('authText').textContent = `I authorize a charge of ${money(fee)} plus the randomly assigned donation amount, capped at ${money(cap)}: between ${money(fee + state.unit)} and ${top}.`;
+    go.textContent = 'Spin with the Shield';
     return;
   }
   const dn = $('dreidelNote'); dn.hidden = true;
@@ -568,7 +578,7 @@ function blitzNudge() {
 function renderCampaign(c) {
   state.campaign = c;
   document.querySelectorAll('[data-promo]').forEach(el => { el.hidden = !c.promo_active; });
-  promoPop(c); dreidelArrive(c);
+  promoPop(c); dreidelArrive(c); magenSetup(c);
   for (const k of ['presents', 'title', 'subtitle', 'intro', 'tagline', 'prize_title', 'prize_description', 'org_name']) setText(`[data-c="${k}"]`, c[k]);
   document.title = `${c.title} · ${c.org_name}`;
   // headline: one line per sentence, last line in gold italic
@@ -898,6 +908,12 @@ function reveal(d) {
     rb.innerHTML = `⚡ <b>Half price!</b> You landed on <b>#${d.number}</b> and paid just <b>${d.amount_display}</b> instead of ${d.full_number_amount}.` + (bonus.length ? `<br>🎁 <b>Bonus!</b> You also got entry <b>#${bonus.join(' & #')}</b>, free.` : '');
     if (!bonus.length && d.promo && d.promo.one_more) blitzNudge();
   }
+  if (d.package === 'magen') {
+    const full = d.number * state.unit, paid = Math.round(d.amount * 100);
+    rb.hidden = false;
+    rb.innerHTML = full - paid >= 1000 ? `🛡️ <b>The Maccabee Shield saved you ${money(full - paid)}!</b> You landed on <b>#${d.number}</b> and paid <b>${d.amount_display}</b> instead of ${money(full)}.`
+      : `🛡️ <b>Maccabee Shield:</b> you landed on <b>#${d.number}</b>. Your donation: <b>${d.amount_display}</b>. Thank you!`;
+  }
   if (d.package === 'half') {
     rb.hidden = false;
     rb.innerHTML = `🔥 <b>50% off!</b> You landed on <b>#${d.number}</b> and paid just <b>${d.amount_display}</b> instead of ${d.full_number_amount}.`;
@@ -1132,4 +1148,16 @@ function dreidelArrive(c) {
     try { sessionStorage.setItem('dreidelSeen', '1'); } catch (e) { /* storage blocked */ }
     dpOpen();
   }, 1400);
+}
+
+/* ───────────── Magen spin: pay a flat amount up front, the number's amount is capped ───────────── */
+function magenSetup(c) {
+  const on = +(c.magen_fee || 0) > 0, box = $('magenPkg');
+  box.hidden = !on;
+  if (!on) { const r = box.querySelector('input'); if (r.checked) { r.checked = false; document.querySelector('input[name="pkg"][value="spin"]').checked = true; applyPkg(); } return; }
+  const fee = c.magen_fee * 100, cap = Math.min(c.magen_cap * 100, state.unit * state.max), ex = Math.min(300, state.max);
+  $('magenFee').textContent = money(fee); $('magenCap').textContent = money(cap);
+  $('magenEx').parentElement.lastChild.textContent = `, not ${money(ex * state.unit)}.`;
+  $('magenEx').textContent = money(fee + Math.min(ex * state.unit, cap));
+  $('magenEx').previousSibling.textContent = `. Land on ${ex}? You pay `;
 }

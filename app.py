@@ -119,6 +119,8 @@ def create_app(db_path=None):
 
     def package_problem(c, camp, info, email, pkg):
         """Why this person can't buy this option right now, or None."""
+        if pkg == core.MAGEN_PACKAGE and not core.magen_on(camp):
+            return 'The Maccabee Shield is not available right now. Please choose another option.'
         need = core.PACKAGES[pkg][0] if pkg in core.PACKAGES else 1
         lim = int(camp.get('entries_per_person') or 0)
         if lim and core.person_entry_count(c, email) + need > lim:
@@ -153,6 +155,9 @@ def create_app(db_path=None):
                 return jsonify(error=err, half_expired=True), 409
             max_auth = info['unit_price_cents'] * info['max_tickets'] // 2
             desc = f"{camp['title']} half-price entry (hold up to {core.money(max_auth)})"
+        elif pkg == core.MAGEN_PACKAGE:
+            max_auth = core.magen_max(camp, info['unit_price_cents'], info['max_tickets'])
+            desc = f"{camp['title']} Maccabee Shield spin (hold up to {core.money(max_auth)})"
         elif pkg == 'spin' and d.get('dreidel') and not core.blitz_window(camp):
             with connect() as c:
                 err, prize = core.dreidel_prize_problem(c, d.get('dreidel'), email, 'claim')
@@ -484,6 +489,8 @@ def create_app(db_path=None):
             m, unit = info['max_tickets'], info['unit_price_cents']
             blitz = pkg == 'spin' and bool(core.blitz_window(camp) or (d.get('blitz') is True and core.blitz_recently_ended(camp)))
             max_auth = fixed_total if fixed_total else unit * m // 2 if (half or blitz) else unit * m
+            if pkg == core.MAGEN_PACKAGE:
+                max_auth = core.magen_max(camp, unit, m)
             dreidel_pct = 0
             if dreidel_token and not blitz:
                 err, dreidel_row = core.dreidel_prize_problem(c, dreidel_token, email, 'spin')
@@ -537,6 +544,9 @@ def create_app(db_path=None):
                 amounts = [fixed_total // count] * count
                 amounts[0] += fixed_total - sum(amounts)
                 consent = core.package_auth_text(camp, pkg)
+            elif pkg == core.MAGEN_PACKAGE:
+                amounts = [core.magen_amount(camp, n, unit)]
+                consent = core.magen_auth_text(camp, info)
             elif blitz:
                 amounts = [core.half_amount(n, unit)]
                 consent = core.half_auth_text(camp, info) + ' (half-price blitz)'
