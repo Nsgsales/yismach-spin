@@ -279,6 +279,12 @@ def init_db(path):
                 camp.update(dreidel_start=camp.get('dreidel_start') or now_s, dreidel_end=DREIDEL_EXTEND_TO)
                 c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
             c.execute("INSERT INTO settings(key,value) VALUES('dreidel_20261212_ext','1')")
+        if has_entries:  # the dreidel prize table changed; earlier spins keep their old prizes
+            c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('dreidel_v2_at',?)", (str(time.time()),))
+        v2 = c.execute("SELECT value FROM settings WHERE key='dreidel_v2_at'").fetchone()
+        if v2:
+            global DREIDEL_V2_AT
+            DREIDEL_V2_AT = float(v2[0])
         if HALF_GO_LIVE and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='half_20261202_on'").fetchone():
             row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
             camp = json.loads(row[0]) if row else {}
@@ -1009,7 +1015,7 @@ def dreidel_email_block(campaign):
         return '', ''
     site = SITE_URL or 'https://spin.yismachmosheofwoodmere.com'
     url = f'{site}/?v=4'
-    text = (f"YOUR CHANUKAH GIFT: A FREE DREIDEL SPIN\nSpin the dreidel and win: a FREE ticket, buy 1 get 1 free, 50% off, or 20% off.\n"
+    text = (f"YOUR CHANUKAH GIFT: A FREE DREIDEL SPIN\nSpin the dreidel and win: buy 1 get 1 free, 50% off, 30% off, or 20% off.\n"
             f"Every spin wins something. Spin now: {url}")
     rows = ''.join(f'<tr><td style="padding:6px 10px;font-family:Georgia,serif;font-size:22px;color:#f2d084;width:34px;text-align:center">{DREIDEL_LETTERS[k]}</td>'
                    f'<td style="padding:6px 10px;font-family:Arial,sans-serif;font-size:15px;color:#f1e6d6;text-align:left"><b style="color:#fff6e3">{v[3]}</b> &middot; {html.escape(v[4])}</td></tr>'
@@ -1385,12 +1391,24 @@ BONUS_PACKAGE = 'bonus'  # free entry earned with "buy 2 get 1 free"
 DREIDEL_PACKAGE = 'dreidel'  # free entry won on the Chanukah dreidel (gimel, or shin with a paid spin)
 
 # Chanukah dreidel: letter -> (chance in %, kind, value, name, prize text). Chances add up to 100.
-DREIDEL_PRIZES = {
+DREIDEL_PRIZES = {  # listed best first; no free ticket (approved 2026-12-09: Gimel is now buy 1, get 1 free)
+    'gimel': (25, 'bogo', 0, 'Gimel', 'Buy 1, get 1 free'),
+    'hei': (30, 'pct', 50, 'Hei', '50% off your spin'),
+    'shin': (15, 'pct', 30, 'Shin', '30% off your spin'),
+    'nun': (30, 'pct', 20, 'Nun', '20% off your spin'),
+}
+DREIDEL_PRIZES_V1 = {  # spins made before the switch keep the prize they were shown
     'gimel': (5, 'free', 0, 'Gimel', 'A FREE ticket'),
     'shin': (20, 'bogo', 0, 'Shin', 'Buy 1, get 1 free'),
     'hei': (30, 'pct', 50, 'Hei', '50% off your spin'),
     'nun': (45, 'pct', 20, 'Nun', '20% off your spin'),
 }
+DREIDEL_V2_AT = 0.0  # unix time the new prize table started (stored in settings on the live database)
+
+
+def dreidel_prize(row):
+    """(chance, kind, value, name, text) for a dreidel_spins row, by the table in force when it was spun."""
+    return (DREIDEL_PRIZES_V1 if row['created'] < DREIDEL_V2_AT else DREIDEL_PRIZES)[row['letter']]
 DREIDEL_LETTERS = {'nun': 'נ', 'hei': 'ה', 'shin': 'ש', 'gimel': 'ג'}
 DREIDEL_PRIZE_SECONDS = 2 * 3600  # a prize must be used within 2 hours
 DREIDEL_RESPIN_SECONDS = 24 * 3600  # a new free spin every 24 hours per email
@@ -1414,7 +1432,7 @@ def dreidel_draw():
 
 def dreidel_public(row):
     """What the visitor sees about their dreidel result."""
-    chance, kind, value, name, text = DREIDEL_PRIZES[row['letter']]
+    chance, kind, value, name, text = dreidel_prize(row)
     return dict(token=row['token'], letter=row['letter'], hebrew=DREIDEL_LETTERS[row['letter']], name=name, prize=text, kind=kind,
                 pct=value if kind == 'pct' else 0, expires_at=datetime.fromtimestamp(row['expires'], timezone.utc).isoformat().replace('+00:00', 'Z'),
                 used=bool(row['used_request_id']), free_number=row['free_number'],
@@ -1429,7 +1447,7 @@ def dreidel_amount(n, unit, pct):
 def dreidel_prize_problem(c, token, email, stage):
     """None if this dreidel prize can be used now by this email (stage 'claim' = opening the card form, 'spin' = paying)."""
     row = c.execute('SELECT * FROM dreidel_spins WHERE token=?', (str(token or '')[:80],)).fetchone()
-    if not row or row['letter'] not in DREIDEL_PRIZES or DREIDEL_PRIZES[row['letter']][1] not in ('pct', 'bogo'):
+    if not row or row['letter'] not in DREIDEL_PRIZES or dreidel_prize(row)[1] not in ('pct', 'bogo'):
         return 'This dreidel prize was not found.', None
     if row['email'].lower() != (email or '').strip().lower():
         return f"Your dreidel prize is for the email you spun with. Please use that email.", None

@@ -26,6 +26,7 @@ def no_promo(monkeypatch):
     monkeypatch.setattr(core, 'BOGO_END', '')
     monkeypatch.setattr(core, 'DREIDEL_END', '')
     monkeypatch.setattr(core, 'DREIDEL_EXTEND_TO', '')
+    monkeypatch.setattr(core, 'DREIDEL_V2_AT', 0.0)
 
 
 @pytest.fixture
@@ -1107,18 +1108,26 @@ def test_dreidel_off_by_default_and_needs_rules(client, admin):
     assert client.post('/api/dreidel', json=dict(name='A', email='a@example.com')).status_code == 400
 
 
-def test_dreidel_gimel_gives_a_free_ticket_once(client, admin, monkeypatch):
+def test_dreidel_gimel_is_buy_1_get_1_and_no_free_ticket(client, admin, monkeypatch):
     dreidel_on(admin)
+    assert all(v[1] != 'free' for v in core.DREIDEL_PRIZES.values()) and sum(v[0] for v in core.DREIDEL_PRIZES.values()) == 100
     monkeypatch.setattr(core, 'dreidel_draw', lambda: 'gimel')
     r = dspin(client, 'g@example.com').json
-    n = r['result']['free_number']
-    assert r['already'] is False and r['result']['name'] == 'Gimel' and n
-    again = dspin(client, 'G@example.com').json  # one spin per email, case-insensitive
-    assert again['already'] is True and again['result']['free_number'] == n
-    e = [x for x in admin.get('/api/admin').json['entries'] if x['number'] == n][0]
-    assert e['status'] == 'free' and e['amount'] == 0 and e['package'] == 'dreidel' and e['package_label'].startswith('Free: Chanukah dreidel')
-    assert any(m['number'] == n for m in admin.get('/api/admin/emails').json['emails'])
-    assert client.get('/api/status').json['remaining'] == 359
+    assert r['result']['name'] == 'Gimel' and r['result']['kind'] == 'bogo' and not r['result']['free_number']
+    assert client.get('/api/status').json['remaining'] == 360  # nothing given away by spinning
+    again = dspin(client, 'G@example.com').json  # one spin per 24 hours, case-insensitive
+    assert again['already'] is True
+    d = spin(client, email='g@example.com', dreidel=r['result']['token']).json
+    assert round(d['amount'] * 100) == d['number'] * 100 and len(d['dreidel']['bonus']) == 1
+
+
+def test_dreidel_spins_before_the_switch_keep_their_old_prize(client, admin, monkeypatch, tmp_path):
+    dreidel_on(admin)
+    monkeypatch.setattr(core, 'dreidel_draw', lambda: 'shin')
+    tok = dspin(client, 'old@example.com').json['result']['token']
+    monkeypatch.setattr(core, 'DREIDEL_V2_AT', core.time.time() + 5)  # this spin happened before the new table
+    d = spin(client, email='old@example.com', dreidel=tok).json
+    assert d['dreidel']['prize'] == 'Buy 1, get 1 free' and round(d['amount'] * 100) == d['number'] * 100 and len(d['dreidel']['bonus']) == 1
 
 
 def test_dreidel_hei_halves_the_spin_and_is_used_once(client, admin, monkeypatch):
@@ -1144,8 +1153,7 @@ def test_dreidel_nun_and_shin(client, admin, monkeypatch):
     monkeypatch.setattr(core, 'dreidel_draw', lambda: 'shin')
     tok = dspin(client, 's@example.com').json['result']['token']
     d = spin(client, email='s@example.com', dreidel=tok).json
-    assert round(d['amount'] * 100) == d['number'] * 100 and len(d['dreidel']['bonus']) == 1
-    assert d['dreidel']['bonus'][0] != d['number']
+    assert round(d['amount'] * 100) == core.dreidel_amount(d['number'], 100, 30) and d['dreidel']['bonus'] == []
 
 
 def test_dreidel_prize_expires(client, admin, monkeypatch, tmp_path):

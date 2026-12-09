@@ -922,7 +922,7 @@ function reveal(d) {
     if (DP.prize) { dpSave(Object.assign({}, DP.prize, { used: true })); dpRender(); }
     rb.hidden = false;
     rb.innerHTML = d.dreidel.bonus && d.dreidel.bonus.length
-      ? `🕎 <b>Shin prize!</b> You also got entry <b>#${d.dreidel.bonus.join(' & #')}</b>, free. It’s in your email too.`
+      ? `🕎 <b>Dreidel prize!</b> You also got entry <b>#${d.dreidel.bonus.join(' & #')}</b>, free. It’s in your email too.`
       : `🕎 <b>${esc(d.dreidel.name)} prize!</b> You landed on <b>#${d.number}</b> and paid just <b>${d.amount_display}</b> instead of ${d.full_number_amount}.`;
   }
   showHalfOffer(d.half_offer);
@@ -1063,7 +1063,7 @@ function dpRender() {
     tick(); DP.timer = setInterval(tick, 1000);
   } else if (c.dreidel_active && dpCanSpin()) {
     btn.hidden = false; $('dbH').textContent = p ? 'Your next free dreidel spin is ready!' : 'Chanukah gift: spin the dreidel FREE';
-    $('dbS').textContent = 'A free spin every day · win up to a FREE ticket';
+    $('dbS').textContent = 'A free spin every day · win buy 1, get 1 FREE';
   } else if (c.dreidel_active && p) {
     btn.hidden = false; $('dbH').textContent = 'Chanukah dreidel: a free spin every day';
     const tick = () => {
@@ -1102,13 +1102,13 @@ function dpResult(p, fresh) {
     $('dpRp').innerHTML = `Your prize (<b>${esc(p.prize)}</b>) has expired. You can still spin for a ticket!`; clock.hidden = true; use.textContent = 'Spin the dreidel';
   } else {
     $('dpRp').innerHTML = p.kind === 'pct' ? `You won <b>${p.pct}% off</b> your spin! Whatever number you land on, you pay ${p.pct}% less.`
-      : 'You won <b>Buy 1, get 1 FREE</b>! Spin once and we add a <b>2nd entry free</b>.';
+      : `${p.letter === 'gimel' ? 'Gimel! ' : ''}You won <b>Buy 1, get 1 FREE</b>! Spin once and we add a <b>2nd entry free</b>.`;
     clock.hidden = false; $('dpLeft').textContent = dpLeftText(Date.parse(p.expires_at) - Date.now()); use.textContent = 'Use my prize · spin now';
   }
   const next = dpNextAt(p) - Date.now();
   if (next > 0 && !dpUsable()) $('dpRp').innerHTML += `<br><span class="small">Come back in <b>${Math.ceil(next / 3600000)} hour${Math.ceil(next / 3600000) === 1 ? '' : 's'}</b> for another free spin!</span>`;
   else if (next > 0) $('dpRp').innerHTML += '<br><span class="small">And you get another free spin tomorrow!</span>';
-  if (fresh && p.kind === 'free') celebrate();
+  if (fresh && (p.kind === 'free' || p.letter === 'gimel')) celebrate();
 }
 async function dpSpinAnim(letter) {
   const face = $('dpFace'), dr = $('dpDreidel'), seq = ['נ', 'ג', 'ה', 'ש'];

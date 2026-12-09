@@ -235,7 +235,7 @@
         <label>Free-entry promo: ends<input type="datetime-local" data-k="promo_end"></label>
         <label>Maccabee Shield: up-front amount ($)<input type="number" min="0" max="360" data-k="magen_fee"><p class="help">Checkout option: pay this up front and the number never costs more than the cap below. 0 turns it off.</p></label>
         <label>Maccabee Shield: cap on the number ($)<input type="number" min="1" max="360" data-k="magen_cap"></label>
-        <label>Chanukah dreidel: starts<input type="datetime-local" data-k="dreidel_start"><p class="help">Everyone can spin a free dreidel once (per email) for a prize: Nun 20% off, Hei 50% off, Shin buy 1 get 1, Gimel a free ticket. Clear both to turn it off.</p></label>
+        <label>Chanukah dreidel: starts<input type="datetime-local" data-k="dreidel_start"><p class="help">Everyone can spin a free dreidel once (per email) for a prize: Gimel buy 1 get 1 free, Hei 50% off, Shin 30% off, Nun 20% off. Clear both to turn it off.</p></label>
         <label>Chanukah dreidel: ends<input type="datetime-local" data-k="dreidel_end"><p class="help">Prizes won near the end can still be used for 2 hours.</p></label>
         <label>Half-price 2nd spin: starts<input type="datetime-local" data-k="half_start"><p class="help">Right after a full-price spin, the donor gets 90 seconds to spin again and pay half their number. Clear the start to turn it off.</p></label>
         <label>Half-price 2nd spin: ends<input type="datetime-local" data-k="half_end"><p class="help">Leave blank to keep it running.</p></label></div>
@@ -417,7 +417,7 @@
       if (!(st.blitz_active || st.bogo_active || st.dreidel_active) || $('blastSubject').value || $('blastMsg').value) return;
       if (!st.blitz_active && !st.bogo_active) {
         $('blastSubject').value = '🕎 A Chanukah gift for you: spin the dreidel FREE';
-        $('blastMsg').value = "Chanukah sameach! As a thank-you, we're giving you a free spin of the Chanukah dreidel, and every spin wins something: a FREE ticket, buy 1 get 1 free, 50% off, or 20% off.\n\nTap the button below to spin. You get a free spin every 24 hours until the end of Chanukah, and each prize lasts 2 hours. Good luck!";
+        $('blastMsg').value = "Chanukah sameach! As a thank-you, we're giving you a free spin of the Chanukah dreidel, and every spin wins something: buy 1 get 1 free, 50% off, 30% off, or 20% off.\n\nTap the button below to spin. You get a free spin every 24 hours until the end of Chanukah, and each prize lasts 2 hours. Good luck!";
         blastStatus(); return;
       }
       if (!st.blitz_active) {

@@ -163,7 +163,7 @@ def create_app(db_path=None):
                 err, prize = core.dreidel_prize_problem(c, d.get('dreidel'), email, 'claim')
             if err:
                 return jsonify(error=err, dreidel_expired=True), 409
-            pct = core.DREIDEL_PRIZES[prize['letter']][2] if core.DREIDEL_PRIZES[prize['letter']][1] == 'pct' else 0
+            pct = core.dreidel_prize(prize)[2] if core.dreidel_prize(prize)[1] == 'pct' else 0
             max_auth = info['unit_price_cents'] * info['max_tickets'] * (100 - pct) // 100
             desc = f"{camp['title']} entry, dreidel prize (hold up to {core.money(max_auth)})"
         elif pkg == 'spin' and core.blitz_window(camp):
@@ -413,7 +413,7 @@ def create_app(db_path=None):
                            bonus=bonus, promo=dict(active=promo, buy=core.promo_buy(camp), one_more=promo and core.promo_buy(camp) > 1 and paid_today % core.promo_buy(camp) == core.promo_buy(camp) - 1),
                            half_offer=offer or None, blitz=entry['package'] == 'spin' and entry['amount_cents'] < entry['number'] * int(camp['unit_price_cents']),
                            full_number_amount=core.money(entry['number'] * int(camp['unit_price_cents'])),
-                           dreidel=dict(name=core.DREIDEL_PRIZES[dreidel_row['letter']][3], prize=core.DREIDEL_PRIZES[dreidel_row['letter']][4],
+                           dreidel=dict(name=core.dreidel_prize(dreidel_row)[3], prize=core.dreidel_prize(dreidel_row)[4],
                                         bonus=dreidel_bonus) if dreidel_row else None)
 
         def award_bonus(camp):
@@ -502,7 +502,7 @@ def create_app(db_path=None):
                         core.record_txn(c, 'void', 0, ok_v, ref_v, vmsg + ' (dreidel prize not valid)', request_id=rid)
                         c.commit()
                     return jsonify(error=err + ' Your card was not charged.', dreidel_expired=True), 409
-                p = core.DREIDEL_PRIZES[dreidel_row['letter']]
+                p = core.dreidel_prize(dreidel_row)
                 dreidel_pct = p[2] if p[1] == 'pct' else 0
                 max_auth = unit * m * (100 - dreidel_pct) // 100
 
@@ -552,7 +552,7 @@ def create_app(db_path=None):
                 consent = core.half_auth_text(camp, info) + ' (half-price blitz)'
             elif dreidel_row is not None:
                 amounts = [core.dreidel_amount(n, unit, dreidel_pct)] if dreidel_pct else [n * unit]
-                consent = core.auth_text(camp, info) + f" (Chanukah dreidel prize: {core.DREIDEL_PRIZES[dreidel_row['letter']][4]})"
+                consent = core.auth_text(camp, info) + f" (Chanukah dreidel prize: {core.dreidel_prize(dreidel_row)[4]})"
                 used = c.execute('UPDATE dreidel_spins SET used_request_id=? WHERE token=? AND used_request_id IS NULL', (rid, dreidel_token))
                 if not used.rowcount:
                     c.rollback()
@@ -640,12 +640,12 @@ def create_app(db_path=None):
                 if dreidel_row is not None:
                     c.execute('UPDATE dreidel_spins SET used_entry_id=? WHERE token=?', (entry_id, dreidel_token))
                     c.commit()
-                if dreidel_row is not None and core.DREIDEL_PRIZES[dreidel_row['letter']][1] == 'bogo':
+                if dreidel_row is not None and core.dreidel_prize(dreidel_row)[1] == 'bogo':
                     try:
                         c.execute('BEGIN IMMEDIATE')
                         bid, bn = give_free_entry(c, camp, name, email, phone, f'{rid}-dreidel',
-                                                  'Free entry won on the Chanukah dreidel (shin: buy 1, get 1 free). Eligibility and Official Rules accepted.',
-                                                  'Chanukah dreidel: shin', marketing)
+                                                  f"Free entry won on the Chanukah dreidel ({dreidel_row['letter']}: buy 1, get 1 free). Eligibility and Official Rules accepted.",
+                                                  f"Chanukah dreidel: {dreidel_row['letter']}", marketing)
                         c.execute('UPDATE dreidel_spins SET free_number=? WHERE token=?', (bn, dreidel_token))
                         c.commit()
                         if bid:
