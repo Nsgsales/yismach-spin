@@ -567,3 +567,5 @@ mark.ph{background:rgba(255,181,71,.14);color:#ffc976;border:1px dashed rgba(255
 .guess-exact em{font-style:normal;opacity:.75}
 .guess-exact input{width:96px;padding:9px 10px;border-radius:10px;border:1px solid rgba(236,210,154,.28);background:rgba(0,0,0,.35);color:var(--text);font:600 15px/1 var(--sans);text-align:center}
 .r-guess.won{border-style:solid;border-color:#f2d084;background:rgba(242,208,132,.2);box-shadow:0 0 24px rgba(242,208,132,.25)}
+.guess.pulse{animation:guessPulse 1.6s ease}
+@keyframes guessPulse{0%,100%{box-shadow:0 0 0 0 rgba(242,208,132,0)}30%{box-shadow:0 0 0 6px rgba(242,208,132,.45)}}

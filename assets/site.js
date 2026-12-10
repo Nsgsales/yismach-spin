@@ -1171,7 +1171,13 @@ function dreidelArrive(c) {
 /* "Call your number": a free guess with every spin, locked in before the number is drawn */
 function guessSetup(c) {
   const box = $('guessBox'); box.hidden = !c.guess_enabled;
+  $('guessBtn').hidden = !c.guess_enabled || !$('dreidelBtn').hidden;
   if (!c.guess_enabled) return;
+  if (!$('guessBtn').dataset.wired) {
+    $('guessBtn').dataset.wired = '1';
+    $('guessBtn').addEventListener('click', () => setTimeout(() => { box.scrollIntoView({ block: 'center', behavior: 'smooth' }); box.classList.add('pulse'); setTimeout(() => box.classList.remove('pulse'), 1600); }, 450));
+  }
+  $('gbS').textContent = `Guess where you land · win up to a ${c.guess_exact_prize || '$250 gift card'}`;
   const short = (s) => String(s || '').replace(/ gift card$/i, '').replace(/ Gourmet Glatt$/i, '');
   $('gRangePrize').textContent = 'a ' + (c.guess_range_prize || '$25 gift card');
   $('gExactPrize').textContent = short(c.guess_exact_prize) || '$250';
