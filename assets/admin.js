@@ -417,7 +417,12 @@
     if ($('blastSubject').value || $('blastMsg').value) return;
     try {
       const st = await (await fetch('/api/status', { cache: 'no-store' })).json();
-      if (!(st.blitz_active || st.bogo_active || st.dreidel_active) || $('blastSubject').value || $('blastMsg').value) return;
+      if (!(st.blitz_active || st.bogo_active || st.dreidel_active || st.guess_active) || $('blastSubject').value || $('blastMsg').value) return;
+      if (!st.blitz_active && !st.bogo_active && !st.dreidel_active) {
+        $('blastSubject').value = '🎯 New: call your number & win a Gourmet Glatt gift card';
+        $('blastMsg').value = "We just launched something new on the Golden Spin: Call your number!\n\nBefore you spin, guess where your number will land. Land in your range and you win a $25 Gourmet Glatt gift card. Hit your exact number and you win a $250 Gourmet Glatt gift card. It's free with every spin, and about 1 in 6 spins wins.\n\nOnly 360 entries and more than 150 are already gone. Call it, spin it, and good luck!";
+        blastStatus(); return;
+      }
       if (!st.blitz_active && !st.bogo_active) {
         $('blastSubject').value = '🕎 A Chanukah gift for you: spin the dreidel FREE';
         $('blastMsg').value = "Chanukah sameach! As a thank-you, we're giving you a free spin of the Chanukah dreidel, and every spin wins something: buy 1 get 1 free, 50% off, 30% off, or 20% off.\n\nTap the button below to spin. You get a free spin every 24 hours until the end of Chanukah, and each prize lasts 2 hours. Good luck!";

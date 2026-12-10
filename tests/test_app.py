@@ -1333,3 +1333,13 @@ def test_guess_is_free_locked_in_and_reported(client, admin, monkeypatch):
     mails = admin.get('/api/admin/emails').json['emails']
     body = admin.get(f"/api/admin/emails/{[m for m in mails if m['number'] == 200][0]['id']}").json
     assert 'You won a $25 Gourmet Glatt gift card' in json.dumps(body)
+
+
+def test_blast_email_carries_call_your_number(client, admin, tmp_path):
+    admin.put('/api/admin/campaign', json={'guess_enabled': True}, headers=ADMIN)
+    assert client.get('/api/status').json['guess_active'] is True
+    spin(client, email='b@example.com')
+    c = core.connect(str(tmp_path / 'r.sqlite'))
+    core.send_blast_email(c, core.get_campaign(c), 'New', 'Hi', 'b@example.com', 'Test Person', '', core.blast_id('New', 'Hi'))
+    m = c.execute("SELECT body_text, body_html FROM emails WHERE subject='New'").fetchone()
+    assert 'CALL YOUR NUMBER' in m[0] and '$250 Gourmet Glatt gift card' in m[1] and '181&ndash;240' in m[1] and 'Maccabee Shield' in m[1]

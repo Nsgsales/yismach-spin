@@ -1034,6 +1034,38 @@ def bogo_email_block(campaign):
     return text, h
 
 
+def guess_email_block(campaign, max_tickets):
+    """Designed "Call your number" section for announcement emails while it is on: (text, html), else ('', '')."""
+    if not guess_on(campaign):
+        return '', ''
+    site = SITE_URL or 'https://spin.yismachmosheofwoodmere.com'
+    url = f'{site}/?v=5'
+    rp, xp = campaign.get('guess_range_prize') or '', campaign.get('guess_exact_prize') or ''
+    rs = guess_ranges(max_tickets)
+    shield = (f"Plus the Maccabee Shield: ${int(campaign['magen_fee'])} up front and your number never costs more than ${int(campaign['magen_cap'])}."
+              if magen_on(campaign) else '')
+    text = (f"NEW: CALL YOUR NUMBER\nBefore you spin, guess where your number will land.\nLand in your range: {rp}\nHit your exact number: {xp}\n"
+            f"Free with every spin. {shield}\nCall it & spin: {url}")
+    chips = ''.join((f'<tr>' if i % 3 == 0 else '') +
+                    f'<td width="33%" style="padding:3px"><div style="border:1px solid #6b5426;border-radius:10px;background:{"#d4a64a" if i == 3 else "#0f1118"};'
+                    f'padding:10px 0;text-align:center;font-family:Arial,sans-serif;font-size:15px;font-weight:bold;color:{"#0f1118" if i == 3 else "#f4ecdc"}">{a}&ndash;{b}</div></td>'
+                    + ('</tr>' if i % 3 == 2 or i == len(rs) - 1 else '') for i, (a, b) in enumerate(rs))
+    row = lambda k, v: (f'<tr><td style="padding:8px 0;border-top:1px solid #3a2f1a;font-family:Arial,sans-serif;font-size:15px;color:#cdbf9f;text-align:left">{k}</td>'
+                        f'<td align="right" style="padding:8px 0;border-top:1px solid #3a2f1a;font-family:Arial,sans-serif;font-size:16px;font-weight:bold;color:#f2d084">{html.escape(v)}</td></tr>')
+    h = f'''<div style="border:2px solid #f2d084;border-radius:18px;background:#1d170b;padding:24px 18px;text-align:center;margin:0 0 20px">
+<p style="margin:0;font-size:40px;line-height:1">&#127919;</p>
+<p style="margin:10px 0 0;font-family:Arial,sans-serif;font-size:13px;font-weight:bold;letter-spacing:4px;text-transform:uppercase;color:#f2d084">New &middot; free with every spin</p>
+<p style="margin:8px 0 0;font-family:Georgia,serif;font-size:36px;line-height:1.1;color:#fff6e3;font-weight:bold">Call your <span style="color:#f2d084">number</span></p>
+<p style="margin:12px 0 14px;font-family:Arial,sans-serif;font-size:16px;line-height:1.55;color:#f1e6d6">Before you spin, guess where your number will land.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;max-width:420px">{chips}</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:14px auto 0;max-width:420px">{row('Land in your range', rp)}{row('Hit your exact number', xp)}</table>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:20px auto 0"><tr><td align="center" bgcolor="#d4a64a" style="border-radius:999px;background:#d4a64a">
+<a href="{url}" style="display:inline-block;padding:16px 34px;font-family:Arial,sans-serif;font-size:17px;font-weight:bold;color:#0f1118;text-decoration:none;border-radius:999px">CALL IT &amp; SPIN &rarr;</a></td></tr></table>
+<p style="margin:12px 0 0;font-family:Arial,sans-serif;font-size:13px;color:#cdbf9f">Free with every entry &middot; about 1 in 6 spins wins a gift card</p>
+{f'<p style="margin:14px 0 0;font-family:Arial,sans-serif;font-size:14px;line-height:1.5;color:#f1e6d6">&#128737;&#65039; {html.escape(shield)}</p>' if shield else ''}</div>'''
+    return text, h
+
+
 def dreidel_email_block(campaign):
     """Designed Chanukah dreidel section for announcement emails while it runs: (text, html), else ('', '')."""
     if not dreidel_window(campaign):
@@ -1081,6 +1113,8 @@ def send_blast_email(c, campaign, subject, message, email, name, phone, bid=None
         blitz_t, blitz_h = bogo_email_block(campaign)
     if not blitz_t:
         blitz_t, blitz_h = dreidel_email_block(campaign)
+    if not blitz_t:
+        blitz_t, blitz_h = guess_email_block(campaign, get_max_tickets(c))
     text = intro + (f'\n\n{blitz_t}' if blitz_t else '') + (f'\n\n{progress_t}' if progress_t else '') + (f'\n\n{share_t}' if share_t else '') + f"\n\n{campaign['org_name']}"
     body = '<br>'.join(html.escape(line) for line in intro.split('\n'))
     html_body = f'''<div style="background:#07080c;padding:32px 12px;font-family:Georgia,serif;color:#f4ecdc">
