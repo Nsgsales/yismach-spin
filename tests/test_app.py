@@ -28,6 +28,7 @@ def no_promo(monkeypatch):
     monkeypatch.setattr(core, 'DREIDEL_EXTEND_TO', '')
     monkeypatch.setattr(core, 'DREIDEL_V2_AT', 0.0)
     monkeypatch.setattr(core, 'GUESS_LAUNCH', False)
+    monkeypatch.setattr(core, 'DREIDEL_STOP', False)
 
 
 @pytest.fixture
