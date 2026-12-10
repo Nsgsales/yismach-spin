@@ -287,14 +287,6 @@ def init_db(path):
         if v2:
             global DREIDEL_V2_AT
             DREIDEL_V2_AT = float(v2[0])
-        if DREIDEL_STOP and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='dreidel_off_20261210'").fetchone():
-            row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
-            camp = json.loads(row[0]) if row else {}
-            now_s = datetime.now(TZ).strftime('%Y-%m-%dT%H:%M')
-            if camp.get('dreidel_end') and now_s < camp['dreidel_end']:  # approved 2026-12-10: "Call your number" replaces the dreidel
-                camp['dreidel_end'] = now_s  # prizes already won can still be used for their 2 hours
-                c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
-            c.execute("INSERT INTO settings(key,value) VALUES('dreidel_off_20261210','1')")
         if GUESS_LAUNCH and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='guess_20261210_on'").fetchone():
             row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
             camp = json.loads(row[0]) if row else {}
@@ -1500,7 +1492,6 @@ def package_of(value):
     return v if v in PACKAGES or v in (HALF_PACKAGE, MAGEN_PACKAGE) else 'spin'
 
 
-DREIDEL_STOP = True  # one-time: end the Chanukah dreidel on the live database when "Call your number" launches
 GUESS_LAUNCH = True  # one-time switch-on of "Call your number" on the live database (init_db)
 GUESS_RANGES = 6
 
