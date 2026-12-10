@@ -420,7 +420,7 @@
       if (!(st.blitz_active || st.bogo_active || st.dreidel_active || st.guess_active) || $('blastSubject').value || $('blastMsg').value) return;
       if (!st.blitz_active && !st.bogo_active && !st.dreidel_active) {
         $('blastSubject').value = '🎯 New: call your number & win a Gourmet Glatt gift card';
-        $('blastMsg').value = "We just launched something new on the Golden Spin: Call your number!\n\nBefore you spin, guess where your number will land. Land in your range and you win a $25 Gourmet Glatt gift card. Hit your exact number and you win a $250 Gourmet Glatt gift card. It's free with every spin, and about 1 in 6 spins wins.\n\nOnly 360 entries and more than 150 are already gone. Call it, spin it, and good luck!";
+        $('blastMsg').value = "We just launched something new on the Golden Spin: Call your number!\n\nBefore you spin, pick your number and your range. Hit your exact number and you win a $250 Gourmet Glatt gift card. Land in your range and you win a $25 Gourmet Glatt gift card. Do both, it's free with every spin, and about 1 in 6 spins wins.\n\nOnly 360 entries and more than 150 are already gone. Call it, spin it, and good luck!";
         blastStatus(); return;
       }
       if (!st.blitz_active && !st.bogo_active) {

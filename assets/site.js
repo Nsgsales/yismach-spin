@@ -1178,9 +1178,8 @@ function guessSetup(c) {
     $('guessBtn').addEventListener('click', () => setTimeout(() => { box.scrollIntoView({ block: 'center', behavior: 'smooth' }); box.classList.add('pulse'); setTimeout(() => box.classList.remove('pulse'), 1600); }, 450));
   }
   $('gbS').textContent = `Guess where you land · win up to a ${c.guess_exact_prize || '$250 gift card'}`;
-  const short = (s) => String(s || '').replace(/ gift card$/i, '').replace(/ Gourmet Glatt$/i, '');
-  $('gRangePrize').textContent = 'a ' + (c.guess_range_prize || '$25 gift card');
-  $('gExactPrize').textContent = short(c.guess_exact_prize) || '$250';
+  $('gRangePrize').textContent = c.guess_range_prize || '$25 gift card';
+  $('gExactPrize').textContent = c.guess_exact_prize || '$250 gift card';
   $('guessExact').max = state.max;
   const size = Math.ceil(state.max / 6), wrap = $('guessRanges');
   if (wrap.dataset.max === String(state.max)) return;

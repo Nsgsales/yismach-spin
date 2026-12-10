@@ -220,9 +220,10 @@
         <label class="pkg"><input type="radio" name="pkg" value="chai"><span><b>Fixed price · $180</b><em>1 entry at a flat price</em></span></label>
       </fieldset>
       <fieldset class="guess" id="guessBox" hidden><legend>🎯 Call your number <span class="guess-free">free bonus</span></legend>
-        <p class="guess-lede">Where will your number land? Land in your range: <b id="gRangePrize">a $25 Gourmet Glatt gift card</b>. Hit it exactly: <b id="gExactPrize">$250</b>!</p>
-        <div class="guess-ranges" id="guessRanges" role="radiogroup" aria-label="Pick a range"></div>
-        <label class="guess-exact"><span>Exact number <em>(optional)</em></span><input id="guessExact" type="number" inputmode="numeric" min="1" max="360" placeholder="e.g. 118"></label>
+        <p class="guess-lede">Call both. It’s free, so there’s no reason not to!</p>
+        <label class="guess-exact"><span><b class="guess-step">1</b> Pick your number <em>win <b id="gExactPrize">$250</b></em></span><input id="guessExact" type="number" inputmode="numeric" min="1" max="360" placeholder="e.g. 118"></label>
+        <p class="guess-sub"><b class="guess-step">2</b> Pick your range <em>win <b id="gRangePrize">$25</b></em></p>
+        <div class="guess-ranges" id="guessRanges" role="radiogroup" aria-label="Pick your range"></div>
       </fieldset>
       <p class="promo small" hidden id="dreidelNote"></p>
       <p class="promo small" data-promo hidden id="promoNote">🎁 <b>24 hours only:</b> buy 2, get a 3rd entry free. It’s added automatically after your 2nd.</p>

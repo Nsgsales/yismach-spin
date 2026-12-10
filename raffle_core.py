@@ -1044,7 +1044,7 @@ def guess_email_block(campaign, max_tickets):
     rs = guess_ranges(max_tickets)
     shield = (f"Plus the Maccabee Shield: ${int(campaign['magen_fee'])} up front and your number never costs more than ${int(campaign['magen_cap'])}."
               if magen_on(campaign) else '')
-    text = (f"NEW: CALL YOUR NUMBER\nBefore you spin, guess where your number will land.\nLand in your range: {rp}\nHit your exact number: {xp}\n"
+    text = (f"NEW: CALL YOUR NUMBER\nBefore you spin, pick your number AND your range. Do both, it's free!\nHit your exact number: {xp}\nLand in your range: {rp}\n"
             f"Free with every spin. {shield}\nCall it & spin: {url}")
     chips = ''.join((f'<tr>' if i % 3 == 0 else '') +
                     f'<td width="33%" style="padding:3px"><div style="border:1px solid #6b5426;border-radius:10px;background:{"#d4a64a" if i == 3 else "#0f1118"};'
@@ -1056,9 +1056,9 @@ def guess_email_block(campaign, max_tickets):
 <p style="margin:0;font-size:40px;line-height:1">&#127919;</p>
 <p style="margin:10px 0 0;font-family:Arial,sans-serif;font-size:13px;font-weight:bold;letter-spacing:4px;text-transform:uppercase;color:#f2d084">New &middot; free with every spin</p>
 <p style="margin:8px 0 0;font-family:Georgia,serif;font-size:36px;line-height:1.1;color:#fff6e3;font-weight:bold">Call your <span style="color:#f2d084">number</span></p>
-<p style="margin:12px 0 14px;font-family:Arial,sans-serif;font-size:16px;line-height:1.55;color:#f1e6d6">Before you spin, guess where your number will land.</p>
+<p style="margin:12px 0 14px;font-family:Arial,sans-serif;font-size:16px;line-height:1.55;color:#f1e6d6">Before you spin, pick your <b style="color:#ffe3a3">number</b> and your <b style="color:#ffe3a3">range</b>.<br>Do both, it&rsquo;s free!</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;max-width:420px">{chips}</table>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:14px auto 0;max-width:420px">{row('Land in your range', rp)}{row('Hit your exact number', xp)}</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:14px auto 0;max-width:420px">{row('Hit your exact number', xp)}{row('Land in your range', rp)}</table>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:20px auto 0"><tr><td align="center" bgcolor="#d4a64a" style="border-radius:999px;background:#d4a64a">
 <a href="{url}" style="display:inline-block;padding:16px 34px;font-family:Arial,sans-serif;font-size:17px;font-weight:bold;color:#0f1118;text-decoration:none;border-radius:999px">CALL IT &amp; SPIN &rarr;</a></td></tr></table>
 <p style="margin:12px 0 0;font-family:Arial,sans-serif;font-size:13px;color:#cdbf9f">Free with every entry &middot; about 1 in 6 spins wins a gift card</p>
