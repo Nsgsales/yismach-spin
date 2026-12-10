@@ -218,6 +218,11 @@
         <label class="pkg" id="magenPkg" hidden><input type="radio" name="pkg" value="magen"><span><b>🛡️ Maccabee Shield · <span id="magenFee">$54</span> up front</b><em>Your number never costs more than <span id="magenCap">$150</span>. Land on 300? You pay <span id="magenEx">$204</span>, not $300.</em></span></label>
         <label class="pkg"><input type="radio" name="pkg" value="chai"><span><b>Fixed price · $180</b><em>1 entry at a flat price</em></span></label>
       </fieldset>
+      <fieldset class="guess" id="guessBox" hidden><legend>🎯 Call your number <span class="guess-free">free bonus</span></legend>
+        <p class="guess-lede">Where will your number land? Land in your range: <b id="gRangePrize">a $25 Gourmet Glatt gift card</b>. Hit it exactly: <b id="gExactPrize">$250</b>!</p>
+        <div class="guess-ranges" id="guessRanges" role="radiogroup" aria-label="Pick a range"></div>
+        <label class="guess-exact"><span>Exact number <em>(optional)</em></span><input id="guessExact" type="number" inputmode="numeric" min="1" max="360" placeholder="e.g. 118"></label>
+      </fieldset>
       <p class="promo small" hidden id="dreidelNote"></p>
       <p class="promo small" data-promo hidden id="promoNote">🎁 <b>24 hours only:</b> buy 2, get a 3rd entry free. It’s added automatically after your 2nd.</p>
       <p class="hint">Your entry number is emailed to you.</p>
@@ -257,6 +262,7 @@
     <p class="r-amount"><span id="rAmount">$0</span><span class="r-amount-l">your donation</span></p>
     <p class="r-status" id="rStatus"></p>
     <p class="r-bonus" id="rBonus" hidden></p>
+    <p class="r-bonus r-guess" id="rGuess" hidden></p>
     <dl class="r-meta">
       <div><dt>Confirmation</dt><dd id="rConf">—</dd></div>
       <div><dt>Authorization</dt><dd id="rAuth">—</dd></div>

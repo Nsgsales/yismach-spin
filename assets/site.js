@@ -578,7 +578,7 @@ function blitzNudge() {
 function renderCampaign(c) {
   state.campaign = c;
   document.querySelectorAll('[data-promo]').forEach(el => { el.hidden = !c.promo_active; });
-  promoPop(c); dreidelArrive(c); magenSetup(c);
+  promoPop(c); dreidelArrive(c); magenSetup(c); guessSetup(c);
   for (const k of ['presents', 'title', 'subtitle', 'intro', 'tagline', 'prize_title', 'prize_description', 'org_name']) setText(`[data-c="${k}"]`, c[k]);
   document.title = `${c.title} · ${c.org_name}`;
   // headline: one line per sentence, last line in gold italic
@@ -839,7 +839,7 @@ $('checkout').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!$('consent').checked) { $('error').textContent = 'Please confirm the payment authorization to spin.'; return; }
   if (!$('consentRules').checked) { $('error').textContent = 'Please confirm your eligibility and agree to the Official Rules.'; return; }
-  const payload = { name: $('name').value.trim(), email: $('email').value.trim(), phone: $('phone').value.trim(), consent: true, consent_rules: true, marketing: $('marketing').checked, ref: referral.code, request_id: state.requestId, package: pkgNow(), half_offer: state.half || undefined, blitz: !!state.blitz, dreidel: dpApplies() ? DP.prize.token : undefined };
+  const payload = { name: $('name').value.trim(), email: $('email').value.trim(), phone: $('phone').value.trim(), consent: true, consent_rules: true, marketing: $('marketing').checked, ref: referral.code, request_id: state.requestId, package: pkgNow(), half_offer: state.half || undefined, blitz: !!state.blitz, dreidel: dpApplies() ? DP.prize.token : undefined, ...guessNow() };
   const go = $('go'), label = go.querySelector('span'), txt = label.textContent;
   try {
     go.disabled = true; if (state.processor.startsWith('stripe')) label.textContent = 'Authorizing card…';
@@ -925,6 +925,7 @@ function reveal(d) {
       ? `🕎 <b>Dreidel prize!</b> You also got entry <b>#${d.dreidel.bonus.join(' & #')}</b>, free. It’s in your email too.`
       : `🕎 <b>${esc(d.dreidel.name)} prize!</b> You landed on <b>#${d.number}</b> and paid just <b>${d.amount_display}</b> instead of ${d.full_number_amount}.`;
   }
+  guessReveal(d.guess);
   showHalfOffer(d.half_offer);
   const c = state.campaign || {};
   const myLink = d.my_link ? d.my_link.link : `${location.origin}/`;
@@ -1167,6 +1168,44 @@ function dreidelArrive(c) {
 }
 
 /* ───────────── Magen spin: pay a flat amount up front, the number's amount is capped ───────────── */
+/* "Call your number": a free guess with every spin, locked in before the number is drawn */
+function guessSetup(c) {
+  const box = $('guessBox'); box.hidden = !c.guess_enabled;
+  if (!c.guess_enabled) return;
+  const short = (s) => String(s || '').replace(/ gift card$/i, '').replace(/ Gourmet Glatt$/i, '');
+  $('gRangePrize').textContent = 'a ' + (c.guess_range_prize || '$25 gift card');
+  $('gExactPrize').textContent = short(c.guess_exact_prize) || '$250';
+  $('guessExact').max = state.max;
+  const size = Math.ceil(state.max / 6), wrap = $('guessRanges');
+  if (wrap.dataset.max === String(state.max)) return;
+  wrap.dataset.max = String(state.max); wrap.innerHTML = '';
+  for (let i = 0; i < 6 && i * size + 1 <= state.max; i++) {
+    const lo = i * size + 1, hi = Math.min((i + 1) * size, state.max);
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'guess-r'; b.dataset.r = i + 1; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', 'false');
+    b.textContent = `${lo}–${hi}`;
+    b.addEventListener('click', () => {
+      const on = b.getAttribute('aria-checked') !== 'true';
+      wrap.querySelectorAll('.guess-r').forEach(x => x.setAttribute('aria-checked', 'false'));
+      b.setAttribute('aria-checked', String(on));
+    });
+    wrap.appendChild(b);
+  }
+}
+function guessNow() {
+  if ($('guessBox').hidden || pkgNow() === 'half') return {};
+  const r = document.querySelector('#guessRanges .guess-r[aria-checked="true"]'), x = parseInt($('guessExact').value, 10);
+  return { guess_range: r ? +r.dataset.r : undefined, guess_exact: x >= 1 && x <= state.max ? x : undefined };
+}
+function guessReveal(g) {
+  const el = $('rGuess');
+  el.hidden = !g; if (!g) return;
+  const called = [g.range ? `<b>${g.range[0]}–${g.range[1]}</b>` : '', g.exact ? `exactly <b>#${g.exact}</b>` : ''].filter(Boolean).join(' and ');
+  el.classList.toggle('won', !!g.won);
+  el.innerHTML = g.won
+    ? `🎯 You called ${called}… and landed on <b>#${g.number}</b>! ${g.won === 'exact' ? '<b>EXACT HIT!</b> ' : ''}You win a <b>${esc(g.prize)}</b>! We’ll be in touch to get it to you.`
+    : `🎯 You called ${called} and landed on <b>#${g.number}</b>. Not this time, so call it again on your next spin!`;
+}
 function magenSetup(c) {
   const on = +(c.magen_fee || 0) > 0, box = $('magenPkg');
   box.hidden = !on;

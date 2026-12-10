@@ -104,6 +104,8 @@
         </div>
         <label class="check"><input type="checkbox" name="certified"> The form includes the campaign number and the eligibility certification</label>
         <label class="check"><input type="checkbox" name="signed"> The form is signed and dated, and agrees to the Official Rules</label>
+        <div class="fgrid"><label>Called range (optional)<select name="guess_range"><option value="">none</option><option value="1">1–60</option><option value="2">61–120</option><option value="3">121–180</option><option value="4">181–240</option><option value="5">241–300</option><option value="6">301–360</option></select></label>
+          <label>Called exact number (optional)<input name="guess_exact" type="number" min="1" max="360"></label></div>
         <label>Notes (optional)<input name="notes" placeholder="e.g. envelope postmarked Dec 2"></label>
         <p class="err" id="freeErr"></p>
         <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" id="freeSubmit" value="default">Register entry</button></div>
@@ -154,6 +156,10 @@
         <label class="small">Message ({first} = their first name)<textarea id="waMsg" rows="6" style="width:100%"></textarea></label>
         <div class="row" style="margin:8px 0"><span class="muted small" id="waCount"></span><button class="btn sm" id="waReset">Clear ticks</button></div>
         <div class="table-wrap" style="max-height:60vh;overflow:auto"><table><tbody id="waRows"></tbody></table></div></div>
+      <div class="card" id="guessCard"><h3>🎯 Call your number: winners</h3>
+        <p class="muted small" style="margin-top:0">Everyone whose completed entry landed in the range they called (or on their exact number). Each winner also triggers a staff email. Give them their gift card, then press “Mark given”.</p>
+        <p class="muted small" id="guessCount"></p>
+        <div class="table-wrap" style="max-height:50vh;overflow:auto"><table><tbody id="guessRows"></tbody></table></div></div>
       <div class="card" id="pushCard"><h3>Ambassador challenge: “how many more to DOMA”</h3>
         <p class="muted small" style="margin-top:0">Emails everyone with a share link who is under the goal, each with their own progress (“You’re at 3 of 10, just 7 more”), their link, a WhatsApp button and tips. People who already reached the goal are skipped. Each person gets it once, so pressing Send again only finishes anyone who was missed.</p>
         <div class="row" style="margin-bottom:8px"><input id="pushTest" type="email" placeholder="Send a test copy to…" style="flex:1"><button class="btn sm" id="pushTestGo">Send test</button></div>

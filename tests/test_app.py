@@ -27,6 +27,7 @@ def no_promo(monkeypatch):
     monkeypatch.setattr(core, 'DREIDEL_END', '')
     monkeypatch.setattr(core, 'DREIDEL_EXTEND_TO', '')
     monkeypatch.setattr(core, 'DREIDEL_V2_AT', 0.0)
+    monkeypatch.setattr(core, 'GUESS_LAUNCH', False)
 
 
 @pytest.fixture
@@ -1290,3 +1291,44 @@ def test_dreidel_old_once_only_table_is_upgraded(tmp_path):
         assert 'UNIQUE' not in raw.execute("SELECT sql FROM sqlite_master WHERE name='dreidel_spins'").fetchone()[0]
         raw.execute("INSERT INTO dreidel_spins(token,email,name,letter,created,expires) VALUES('t2','a@example.com','A','hei',3,4)")
         assert raw.execute('SELECT COUNT(*) FROM dreidel_spins').fetchone()[0] == 2
+
+
+# ───────── Call your number ─────────
+def test_guess_ranges_and_result():
+    assert core.guess_ranges(360) == [(1, 60), (61, 120), (121, 180), (181, 240), (241, 300), (301, 360)]
+    camp = dict(guess_range_prize='R', guess_exact_prize='X')
+    e = lambda n, r, x: dict(number=n, guess_range=r, guess_exact=x)
+    class Row(dict):
+        def keys(self): return super().keys()
+    assert core.guess_result(camp, Row(e(318, 6, None)), 360)['won'] == 'range'
+    assert core.guess_result(camp, Row(e(318, 6, 318)), 360)['prize'] == 'X'
+    assert core.guess_result(camp, Row(e(318, 1, 317)), 360)['won'] == ''
+    assert core.guess_result(camp, Row(e(318, None, None)), 360) is None
+    assert core.parse_guess({'guess_range': 9, 'guess_exact': 'abc'}) == (None, None)
+
+
+def test_guess_is_free_locked_in_and_reported(client, admin, monkeypatch):
+    monkeypatch.setattr(appmod.secrets, 'choice', lambda seq: 318 if 318 in seq else seq[0])
+    d = spin(client, email='off@example.com', guess_range=6).json  # off by default: nothing stored
+    assert d['guess'] is None
+    admin.put('/api/admin/campaign', json={'guess_enabled': True}, headers=ADMIN)
+    camp = client.get('/api/campaign').json['campaign']
+    assert camp['guess_enabled'] is True and 'Gourmet Glatt' in camp['guess_range_prize']
+    assert '(d) Call your number' in json.dumps(client.get('/api/legal').json)
+    monkeypatch.setattr(appmod.secrets, 'choice', lambda seq: 200 if 200 in seq else seq[0])
+    d = spin(client, email='w@example.com', guess_range=4).json  # 181-240
+    assert d['number'] == 200 and d['amount'] == 200 and d['guess']['won'] == 'range' and d['guess']['prize'] == '$25 Gourmet Glatt gift card'
+    monkeypatch.setattr(appmod.secrets, 'choice', lambda seq: 77 if 77 in seq else seq[0])
+    d = spin(client, email='x@example.com', guess_range=1, guess_exact=77).json
+    assert d['guess']['won'] == 'exact' and d['guess']['prize'].startswith('$250')
+    monkeypatch.setattr(appmod.secrets, 'choice', lambda seq: 5 if 5 in seq else seq[0])
+    d = spin(client, email='l@example.com', guess_range=6, guess_exact=999).json  # exact beyond the pool is ignored
+    assert d['guess'] == dict(range=[301, 360], exact=None, number=5, won='', prize='')
+    w = admin.get('/api/admin/guess-winners').json
+    assert w['calls'] == 3 and sorted(x['number'] for x in w['winners']) == [77, 200]
+    eid = [x for x in w['winners'] if x['number'] == 200][0]['entry_id']
+    assert admin.post('/api/admin/guess-given', json={'entry_id': eid, 'given': True}, headers=ADMIN).status_code == 200
+    assert [x for x in admin.get('/api/admin/guess-winners').json['winners'] if x['number'] == 200][0]['given_at']
+    mails = admin.get('/api/admin/emails').json['emails']
+    body = admin.get(f"/api/admin/emails/{[m for m in mails if m['number'] == 200][0]['id']}").json
+    assert 'You won a $25 Gourmet Glatt gift card' in json.dumps(body)

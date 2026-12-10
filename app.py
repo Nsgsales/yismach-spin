@@ -379,6 +379,7 @@ def create_app(db_path=None):
         half_token = str(d.get('half_offer') or '')
         one_tap = half and d.get('one_tap') is True
         dreidel_token = str(d.get('dreidel') or '') if pkg == 'spin' and not half else ''
+        guess_r, guess_x = core.parse_guess(d)
         dreidel_row = None
         dreidel_bonus = []
         saved = None
@@ -404,13 +405,14 @@ def create_app(db_path=None):
                 group = core.purchase_group(c2, entry)
                 promo = core.promo_window(camp) is not None
                 paid_today = core.promo_paid(c2, camp, email) if promo else 0
+                guess = core.guess_result(camp, entry, core.get_max_tickets(c2))
             total = sum(e['amount_cents'] for e in group)
             return jsonify(my_link=my_link(camp), number=entry['number'], numbers=[e['number'] for e in group],
                            package=entry['package'], amount=total / 100, amount_display=core.money(total),
                            confirmation=', '.join(core.confirmation_code(e['number']) for e in group), authorization_id=entry['authorization_id'],
                            payment_status=entry['status'], payment_mode=core.PAYMENT_MODE, simulated=not is_stripe, processor=gateway.name,
                            email_status=entry_email_status(entry['id']), title=camp['title'],
-                           bonus=bonus, promo=dict(active=promo, buy=core.promo_buy(camp), one_more=promo and core.promo_buy(camp) > 1 and paid_today % core.promo_buy(camp) == core.promo_buy(camp) - 1),
+                           bonus=bonus, guess=guess, promo=dict(active=promo, buy=core.promo_buy(camp), one_more=promo and core.promo_buy(camp) > 1 and paid_today % core.promo_buy(camp) == core.promo_buy(camp) - 1),
                            half_offer=offer or None, blitz=entry['package'] == 'spin' and entry['amount_cents'] < entry['number'] * int(camp['unit_price_cents']),
                            full_number_amount=core.money(entry['number'] * int(camp['unit_price_cents'])),
                            dreidel=dict(name=core.dreidel_prize(dreidel_row)[3], prize=core.dreidel_prize(dreidel_row)[4],
@@ -578,14 +580,19 @@ def create_app(db_path=None):
             if ref_amb and ref_amb['email'].lower() == email.lower():
                 ref_amb = None  # your own link doesn't count
             entry_ids = []
+            g_on = core.guess_on(camp)  # "Call your number": the guess is locked in before the number is drawn
+            g_max = core.get_max_tickets(c)
             for i, (num, amt) in enumerate(zip(numbers, amounts)):
+                gr = guess_r if g_on and i == 0 else None
+                gx = guess_x if g_on and i == 0 and guess_x and guess_x <= g_max else None
                 cur = c.execute('''INSERT INTO entries(number,name,email,phone,request_id,amount_cents,status,authorization_id,
-                                     method,consent_at,consent_text,rules_version,campaign_number,marketing_opt_in,ref_code,payment_mode,package)
-                                   VALUES(?,?,?,?,?,?,'pending_capture',?,'donation',?,?,?,?,?,?,?,?)''',
+                                     method,consent_at,consent_text,rules_version,campaign_number,marketing_opt_in,ref_code,payment_mode,package,
+                                     guess_range,guess_exact)
+                                   VALUES(?,?,?,?,?,?,'pending_capture',?,'donation',?,?,?,?,?,?,?,?,?,?)''',
                                 (num, name, email, phone, rid if i == 0 else f'{rid}-{i + 1}', amt, auth_id, core.now_iso(),
                                  consent + ' | Eligibility and Official Rules accepted.',
                                  camp.get('rules_version'), camp.get('campaign_number'), marketing, ref_amb['code'] if ref_amb else None,
-                                 core.PAYMENT_MODE, pkg))
+                                 core.PAYMENT_MODE, pkg, gr, gx))
                 entry_ids.append(cur.lastrowid)
                 core.log(c, 'public', 'number_assigned', entry_id=cur.lastrowid, number=num, amount_cents=amt, package=pkg,
                          rules_version=camp.get('rules_version'), marketing_opt_in=marketing)
@@ -754,8 +761,10 @@ def create_app(db_path=None):
         with connect() as c:
             rows = [dict(r) for r in c.execute('''SELECT id,number,name,email,phone,amount_cents,status,authorization_id,capture_id,
                      refund_id,created,updated,method,street,city,state,zip,country,consent_at,consent_text,rules_version,
-                     campaign_number,marketing_opt_in,received_at,notes,package FROM entries ORDER BY id DESC''')]
+                     campaign_number,marketing_opt_in,received_at,notes,package,guess_range,guess_exact,guess_given_at FROM entries ORDER BY id DESC''')]
+            camp_g, max_g = core.get_campaign(c), core.get_max_tickets(c)
             for r in rows:
+                r['guess'] = core.guess_result(camp_g, r, max_g)
                 r['amount'] = r['amount_cents'] / 100
                 r['package_label'] = core.PACKAGE_LABELS.get(r['package'], 'Spin') if r['method'] != 'free' else 'Free'
                 if r['package'] == core.BONUS_PACKAGE:
@@ -772,6 +781,34 @@ def create_app(db_path=None):
             counts = {s: sum(1 for r in rows if r['status'] == s) for s in ('paid', 'pending_capture', 'capture_failed', 'refunded', 'released', 'free', 'disqualified')}
             info = core.summary(c)
         return jsonify(entries=rows, total=paid / 100, refunded_total=refunded / 100, highest_issued=highest, counts=counts, **info)
+
+    @app.get('/api/admin/guess-winners')
+    def guess_winners():
+        """'Call your number' winners on completed entries (paid or free), newest first."""
+        with connect() as c:
+            camp, m = core.get_campaign(c), core.get_max_tickets(c)
+            rows = c.execute('''SELECT * FROM entries WHERE (guess_range IS NOT NULL OR guess_exact IS NOT NULL)
+                                AND status IN ('paid','free') ORDER BY id DESC''').fetchall()
+            out, calls = [], len(rows)
+            for r in rows:
+                g = core.guess_result(camp, r, m)
+                if g and g['won']:
+                    out.append(dict(entry_id=r['id'], number=r['number'], name=r['name'], email=r['email'], phone=r['phone'],
+                                    created=r['created'], won=g['won'], prize=g['prize'], given_at=r['guess_given_at'],
+                                    called=(f"{g['range'][0]}–{g['range'][1]}" if g['range'] else '') + (' · ' if g['range'] and g['exact'] else '') + (f"#{g['exact']}" if g['exact'] else '')))
+        return jsonify(winners=out, calls=calls, enabled=core.guess_on(camp), ranges=core.guess_ranges(m))
+
+    @app.post('/api/admin/guess-given')
+    def guess_given():
+        d = request.get_json(silent=True) or {}
+        with connect() as c:
+            e = c.execute('SELECT id FROM entries WHERE id=?', (int(d.get('entry_id') or 0),)).fetchone()
+            if not e:
+                return jsonify(error='Entry not found.'), 404
+            c.execute('UPDATE entries SET guess_given_at=? WHERE id=?', (core.now_iso() if d.get('given') else None, e['id']))
+            core.log(c, actor(), 'guess_prize_given' if d.get('given') else 'guess_prize_ungiven', entry_id=e['id'])
+            c.commit()
+        return jsonify(ok=True)
 
     @app.get('/api/admin/transactions')
     def transactions():
@@ -1028,12 +1065,14 @@ def create_app(db_path=None):
                 c.rollback()
                 return jsonify(error='All entries have been issued. This free entry cannot be accepted.'), 409
             n = secrets.choice(available)
+            gr, gx = core.parse_guess(d) if core.guess_on(camp) else (None, None)
+            gx = gx if gx and gx <= m else None
             cur = c.execute('''INSERT INTO entries(number,name,email,phone,request_id,amount_cents,status,method,street,city,state,zip,
-                                 country,consent_at,consent_text,rules_version,campaign_number,received_at,notes,payment_mode)
-                               VALUES(?,?,?,?,?,0,'free','free',?,?,?,?,?,?,?,?,?,?,?,?)''',
+                                 country,consent_at,consent_text,rules_version,campaign_number,received_at,notes,payment_mode,guess_range,guess_exact)
+                               VALUES(?,?,?,?,?,0,'free','free',?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
                             (n, name, f['email'], phone, f['request_id'], f['street'], f['city'], f['state'], f['zip'], f['country'],
                              core.now_iso(), 'Signed mail-in form: eligibility certification and Official Rules agreement.',
-                             camp.get('rules_version'), camp.get('campaign_number'), f['received_at'], f['notes'], core.PAYMENT_MODE))
+                             camp.get('rules_version'), camp.get('campaign_number'), f['received_at'], f['notes'], core.PAYMENT_MODE, gr, gx))
             entry_id = cur.lastrowid
             core.log(c, actor(), 'free_entry_registered', entry_id=entry_id, number=n, received_at=f['received_at'])
             c.commit()

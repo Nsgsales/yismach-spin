@@ -233,6 +233,9 @@
         <label>Free-entry promo: buy how many to get 1 free<input type="number" min="1" max="10" data-k="promo_buy"><p class="help">2 = buy 2 get 1 free. 1 = buy 1 get 1 free.</p></label>
         <label>Free-entry promo: starts<input type="datetime-local" data-k="promo_start"><p class="help">Every paid online entry (or every 2, per the setting above) in this window earns a free bonus entry. Clear both to turn it off.</p></label>
         <label>Free-entry promo: ends<input type="datetime-local" data-k="promo_end"></label>
+        <label class="check" style="margin-top:6px"><input type="checkbox" data-k="guess_enabled"> “Call your number”: free guess with every spin (pick a range, or an exact number)</label>
+        <label>Call your number: range prize<input data-k="guess_range_prize" maxlength="120"></label>
+        <label>Call your number: exact-number prize<input data-k="guess_exact_prize" maxlength="120"></label>
         <label>Maccabee Shield: up-front amount ($)<input type="number" min="0" max="360" data-k="magen_fee"><p class="help">Checkout option: pay this up front and the number never costs more than the cap below. 0 turns it off.</p></label>
         <label>Maccabee Shield: cap on the number ($)<input type="number" min="1" max="360" data-k="magen_cap"></label>
         <label>Chanukah dreidel: starts<input type="datetime-local" data-k="dreidel_start"><p class="help">Everyone can spin a free dreidel once (per email) for a prize: Gimel buy 1 get 1 free, Hei 50% off, Shin 30% off, Nun 20% off. Clear both to turn it off.</p></label>
@@ -342,7 +345,7 @@
   /* ambassadors (share-and-earn links) */
   const REWARD = { none: '—', earned: 'Reward due', fulfilled: 'Reward given' };
   async function loadAmb() {
-    const d = await api('/api/admin/ambassadors'); S.amb = d; loadShare(); blastPrefill().then(() => blastStatus()); loadSum(); loadPush(); loadWa();
+    const d = await api('/api/admin/ambassadors'); S.amb = d; loadShare(); blastPrefill().then(() => blastStatus()); loadSum(); loadPush(); loadGuess(); loadWa();
     $('ambIntro').textContent = `${d.ambassadors.length} personal links. Counts are paid entries made by other people through each link (a person’s own entries don’t count). Donors get a link automatically after they spin; you can also create one here for a volunteer.${d.reward ? ` Public reward: ${d.reward} at ${d.threshold} entries.` : ' No reward is shown publicly.'}`;
     renderAmb();
   }
@@ -485,6 +488,21 @@
       if (d.running) setTimeout(loadSum, 3000);
     } catch (err) { $('sumCount').textContent = err.message; }
   }
+  async function loadGuess() {
+    try { const d = await api('/api/admin/guess-winners');
+      const open = d.winners.filter(w => !w.given_at).length;
+      $('guessCount').textContent = `${d.enabled ? 'On' : 'Off'} · ${d.calls} call${d.calls === 1 ? '' : 's'} made · ${d.winners.length} winner${d.winners.length === 1 ? '' : 's'}` + (open ? ` · ${open} still to give` : '');
+      $('guessRows').innerHTML = d.winners.length ? d.winners.map(w => `<tr><td class="num">#${w.number}</td><td>${esc(w.name)}<span class="sub">${esc(w.email)} · ${esc(w.phone || '')}</span></td>
+        <td>${esc(w.called)}<span class="sub">${w.won === 'exact' ? 'EXACT' : 'range'}</span></td><td><b>${esc(w.prize)}</b></td>
+        <td>${w.given_at ? `<span class="sub">given ${esc(w.given_at)}</span><button class="btn sm" data-gu="${w.entry_id}">Undo</button>` : `<button class="btn sm primary" data-gg="${w.entry_id}">Mark given</button>`}</td></tr>`).join('')
+        : '<tr><td class="muted small">No winners yet.</td></tr>';
+    } catch (err) { $('guessCount').textContent = err.message; }
+  }
+  $('guessRows').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-gg],[data-gu]'); if (!b) return;
+    try { await api('/api/admin/guess-given', { method: 'POST', body: { entry_id: +(b.dataset.gg || b.dataset.gu), given: !!b.dataset.gg } }); loadGuess(); }
+    catch (err) { toast(err.message, true); }
+  });
   async function loadPush() {
     try { const d = await api('/api/admin/challenge-push');
       $('pushCount').textContent = d.running ? `Sending… ${d.sent + d.failed} of ${d.total} done.`

@@ -86,6 +86,8 @@ DEFAULT_CAMPAIGN = {
     "sales_paused": False,
     # Buy 2 get 1 free: during this window (New York time) every 2 paid online entries earn a free bonus entry.
     "promo_start": "2026-12-01T09:30", "promo_end": "2026-12-02T10:00", "promo_buy": 2,  # buy N paid, get 1 free
+    "guess_enabled": False,  # "Call your number": a free guess with every online spin (gift-card prizes)
+    "guess_range_prize": "$25 Gourmet Glatt gift card", "guess_exact_prize": "$250 Gourmet Glatt gift card",
     "magen_fee": 54, "magen_cap": 150,  # Magen spin: pay $54 up front, your number never costs more than $150 (0 = off)
     # Half-price second spin: right after a full-price spin, a 90-second offer to spin again and pay half the number.
     # New York time; a blank end keeps it running until it is turned off.
@@ -131,7 +133,7 @@ DEFAULT_CAMPAIGN = {
 
 PUBLIC_CAMPAIGN_KEYS = ["org_name", "presents", "title", "subtitle", "headline", "intro", "tagline", "prize_title",
                         "prize_description", "dining_each", "prize_items", "progress_min", "prize_image", "reveal_image", "reveal_caption", "hero_images", "hero_source", "referral_enabled", "referral_threshold", "referral_reward", "referral_terms", "music_source", "music_autostart", "music_youtube", "music_title", "music_url", "restaurants", "transport", "winners", "drawing_date",
-                        "start_at", "end_at", "promo_start", "promo_end", "promo_buy", "magen_fee", "magen_cap", "half_start", "half_end", "blitz_start", "blitz_end", "dreidel_start", "dreidel_end", "prizes_confirmed", "share_text",
+                        "start_at", "end_at", "promo_start", "promo_end", "promo_buy", "guess_enabled", "guess_range_prize", "guess_exact_prize", "magen_fee", "magen_cap", "half_start", "half_end", "blitz_start", "blitz_end", "dreidel_start", "dreidel_end", "prizes_confirmed", "share_text",
                         "org_legal_name", "org_nonprofit_status", "org_ein", "org_address", "org_email", "org_phone",
                         "campaign_purpose", "campaign_number", "rules_version", "free_entry_enabled", "min_age",
                         "eligible_regions", "entries_per_person", "mailin_per_person", "prize_arv", "winner_info", "drawing_method"]
@@ -285,6 +287,12 @@ def init_db(path):
         if v2:
             global DREIDEL_V2_AT
             DREIDEL_V2_AT = float(v2[0])
+        if GUESS_LAUNCH and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='guess_20261210_on'").fetchone():
+            row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
+            camp = json.loads(row[0]) if row else {}
+            camp['guess_enabled'] = True  # approved 2026-12-10: launch "Call your number" with Gourmet Glatt gift cards
+            c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
+            c.execute("INSERT INTO settings(key,value) VALUES('guess_20261210_on','1')")
         if HALF_GO_LIVE and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='half_20261202_on'").fetchone():
             row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
             camp = json.loads(row[0]) if row else {}
@@ -334,6 +342,10 @@ def init_db(path):
             c.execute('ALTER TABLE entries ADD COLUMN ref_code TEXT')
         if 'package' not in {r[1] for r in c.execute('PRAGMA table_info(entries)')}:
             c.execute("ALTER TABLE entries ADD COLUMN package TEXT NOT NULL DEFAULT 'spin'")
+        ecols = {r[1] for r in c.execute('PRAGMA table_info(entries)')}
+        for col, typ in (('guess_range', 'INTEGER'), ('guess_exact', 'INTEGER'), ('guess_given_at', 'TEXT')):
+            if col not in ecols:
+                c.execute(f'ALTER TABLE entries ADD COLUMN {col} {typ}')
         c.execute('CREATE INDEX IF NOT EXISTS entries_ref ON entries(ref_code)')
         apply_design_v2(c)
         apply_prize_v3(c)
@@ -739,7 +751,7 @@ def share_block(campaign, link):
     return text, h
 
 
-def render_email(campaign, entry, link=None, group=None):
+def render_email(campaign, entry, link=None, group=None, max_tickets=None):
     group = group or [entry]
     amount = 'Free entry (no donation)' if entry['status'] == 'free' else money(sum(e['amount_cents'] for e in group))
     if entry['status'] == 'free' and 'package' in entry.keys() and entry['package'] == DREIDEL_PACKAGE:
@@ -757,6 +769,11 @@ def render_email(campaign, entry, link=None, group=None):
     text = campaign['email_body'].format_map(vals)
     esc = {k: html.escape(str(v)) for k, v in vals.items()}
     body = '<br>'.join(html.escape(line) for line in text.split('\n'))
+    gl = guess_line(campaign, entry, max_tickets or DEFAULT_MAX_TICKETS)
+    if gl:
+        text += '\n\n' + gl
+        body += ('<br><br><span style="display:block;border:1px solid #d4a64a;border-radius:12px;padding:12px 14px;background:#1d170b;color:#fff6e3">'
+                 '&#127919; ' + html.escape(gl) + '</span>')
     share_t, share_h = share_block(campaign, link) if link else ('', '')
     if share_t:
         text += '\n\n' + share_t
@@ -874,7 +891,7 @@ def purchase_group(c, entry):
 def deliver_email(c, entry, campaign, actor='system'):
     link = share_link(c, campaign, entry['name'], entry['email'], entry['phone'] if 'phone' in entry.keys() else '')
     group = [e for e in purchase_group(c, entry) if e['status'] not in ('released', 'refunded', 'disqualified')] or [entry]
-    subject, text, html_body = render_email(campaign, group[0], link, group)
+    subject, text, html_body = render_email(campaign, group[0], link, group, get_max_tickets(c))
     status, err, sent_at = smtp_send(entry['email'], subject, text, html_body)
     c.execute('INSERT INTO emails(entry_id,to_addr,subject,body_text,body_html,status,error,sent_at) VALUES(?,?,?,?,?,?,?,?)',
               (entry['id'], entry['email'], subject, text, html_body, status, err, sent_at))
@@ -1100,7 +1117,12 @@ def staff_notice(c, entry, campaign):
     if 'ref_code' in entry.keys() and entry['ref_code']:
         a = c.execute('SELECT name FROM ambassadors WHERE code=?', (entry['ref_code'],)).fetchone()
         ref = f"\nThrough the link of: {a['name'] if a else entry['ref_code']}"
-    subject = f"New entry #{entry['number']}: {amount} · {entry['name']}"
+    g = guess_result(campaign, entry, get_max_tickets(c))
+    if g:
+        ref += f"\n{guess_line(campaign, entry, get_max_tickets(c))}"
+        if g['won']:
+            ref += f"\n>>> GIVE THEM: {g['prize']} (mark it given in Admin → Call your number)"
+    subject = ('🎯 Call-your-number WINNER · ' if g and g['won'] else '') + f"New entry #{entry['number']}: {amount} · {entry['name']}"
     text = (f"{campaign['title']}: new entry\n\nEntry: #{entry['number']}\nDonation: {amount}\nName: {entry['name']}\n"
             f"Email: {entry['email']}\nPhone: {entry['phone'] or '-'}{ref}\n\n"
             f"Totals so far: {paid_n} paid entries, {money(raised)} raised, {free_n} free entries, {left} numbers left.\n")
@@ -1470,6 +1492,58 @@ def package_of(value):
     return v if v in PACKAGES or v in (HALF_PACKAGE, MAGEN_PACKAGE) else 'spin'
 
 
+GUESS_LAUNCH = True  # one-time switch-on of "Call your number" on the live database (init_db)
+GUESS_RANGES = 6
+
+
+def guess_on(campaign):
+    return bool(campaign.get('guess_enabled'))
+
+
+def guess_ranges(max_tickets):
+    """Six equal ranges over 1..max_tickets, e.g. 1-60 ... 301-360."""
+    size = -(-int(max_tickets) // GUESS_RANGES)
+    return [(i * size + 1, min((i + 1) * size, int(max_tickets))) for i in range(GUESS_RANGES) if i * size + 1 <= int(max_tickets)]
+
+
+def parse_guess(d):
+    """(range index 1-6 or None, exact number or None) from a request; junk is ignored, never an error."""
+    def num(v):
+        try:
+            v = int(v)
+        except (TypeError, ValueError):
+            return None
+        return v if v >= 1 else None
+    r, x = num(d.get('guess_range')), num(d.get('guess_exact'))
+    return (r if r and r <= GUESS_RANGES else None), (x if x and x <= 100000 else None)
+
+
+def guess_result(campaign, entry, max_tickets):
+    """What this entry called and whether it hit: dict, or None when it made no guess."""
+    keys = entry.keys()
+    gr = entry['guess_range'] if 'guess_range' in keys else None
+    gx = entry['guess_exact'] if 'guess_exact' in keys else None
+    if not gr and not gx:
+        return None
+    ranges = guess_ranges(max_tickets)
+    rng = ranges[gr - 1] if gr and gr <= len(ranges) else None
+    n = entry['number']
+    won = 'exact' if gx and gx == n else 'range' if rng and rng[0] <= n <= rng[1] else ''
+    prize = campaign.get('guess_exact_prize') if won == 'exact' else campaign.get('guess_range_prize') if won == 'range' else ''
+    return dict(range=list(rng) if rng else None, exact=gx, number=n, won=won, prize=prize or '')
+
+
+def guess_line(campaign, entry, max_tickets):
+    """One sentence about the guess for emails, or ''."""
+    g = guess_result(campaign, entry, max_tickets)
+    if not g:
+        return ''
+    called = ' and '.join(x for x in (f"{g['range'][0]}-{g['range'][1]}" if g['range'] else '', f"exactly #{g['exact']}" if g['exact'] else '') if x)
+    if g['won']:
+        return f"Call your number: you called {called} and landed on #{g['number']}. You won a {g['prize']}! We'll be in touch to get it to you."
+    return f"Call your number: you called {called} and landed on #{g['number']}. Not this time, but call it again on your next spin!"
+
+
 MAGEN_PACKAGE = 'magen'  # pay a flat amount up front; the number's amount is capped
 
 
@@ -1580,7 +1654,7 @@ def validate_campaign(data, current):
     out = copy.deepcopy(current)
     text_keys = ['org_name', 'presents', 'title', 'subtitle', 'headline', 'intro', 'tagline', 'prize_title',
                  'prize_description', 'dining_each', 'prize_image', 'reveal_image', 'reveal_caption', 'drawing_date', 'start_at', 'end_at', 'promo_start', 'promo_end', 'half_start', 'half_end', 'blitz_start', 'blitz_end', 'dreidel_start', 'dreidel_end', 'share_text',
-                 'email_subject', 'email_body']
+                 'email_subject', 'email_body', 'guess_range_prize', 'guess_exact_prize']
     for k in text_keys:
         if k in data:
             v = str(data[k] or '').strip()
@@ -1632,7 +1706,7 @@ def validate_campaign(data, current):
                 raise ValueError(f'{k} must be a date/time like 2026-12-14T20:00.')
     if out.get('start_at') and out.get('end_at') and out['end_at'] <= out['start_at']:
         raise ValueError('The end date must be after the start date.')
-    for k in ('sales_paused', 'prizes_confirmed', 'free_entry_enabled', 'winner_anonymous_allowed', 'music_autostart', 'referral_enabled'):
+    for k in ('sales_paused', 'prizes_confirmed', 'free_entry_enabled', 'winner_anonymous_allowed', 'music_autostart', 'referral_enabled', 'guess_enabled'):
         if k in data:
             out[k] = bool(data[k])
     if 'winners' in data:
