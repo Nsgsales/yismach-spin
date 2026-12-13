@@ -301,6 +301,17 @@ def init_db(path):
             camp['guess_enabled'] = True  # approved 2026-12-10: launch "Call your number" with Gourmet Glatt gift cards
             c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
             c.execute("INSERT INTO settings(key,value) VALUES('guess_20261210_on','1')")
+        if GUESS_STOP and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='guess_off_20261212'").fetchone():
+            row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
+            camp = json.loads(row[0]) if row else {}
+            camp['guess_enabled'] = False  # approved 2026-12-12: remove "Call your number"; calls already made are still honored
+            c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
+            c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('guess_ended_at',?)", (datetime.now(TZ).strftime('%B %-d, %Y'),))
+            c.execute("INSERT INTO settings(key,value) VALUES('guess_off_20261212','1')")
+        ge = c.execute("SELECT value FROM settings WHERE key='guess_ended_at'").fetchone()
+        if ge:
+            global GUESS_ENDED
+            GUESS_ENDED = ge[0]
         if HALF_GO_LIVE and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='half_20261202_on'").fetchone():
             row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
             camp = json.loads(row[0]) if row else {}
@@ -1537,6 +1548,8 @@ def package_of(value):
 DREIDEL_STOP = True  # one-time: end the Chanukah dreidel on the live database when "Call your number" launches
 GUESS_LAUNCH = True  # one-time switch-on of "Call your number" on the live database (init_db)
 GUESS_RANGES = 6
+GUESS_STOP = True  # one-time: switch "Call your number" off on the live database (init_db)
+GUESS_ENDED = ''  # date it was switched off; the rules keep honoring calls made before then
 
 
 def guess_on(campaign):

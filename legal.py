@@ -114,7 +114,8 @@ def dreidel_rules(camp):
 
 def guess_rules(camp, x):
     """Official Rules paragraph for "Call your number", shown while it is on."""
-    if not core.guess_on(camp):
+    on = core.guess_on(camp)
+    if not on and not core.GUESS_ENDED:
         return []
     rs = core.guess_ranges(x['n'])
     ranges = ', '.join(f'{a}-{b}' for a, b in rs)
@@ -125,7 +126,8 @@ def guess_rules(camp, x):
             f'Mail-in entrants may print a range and/or an exact number on their form and are treated the same way. Calls are free and do not '
             f'affect the donation amount or the chance of winning the Grand Prize. Prizes are awarded only for completed entries (refunded or '
             f'disqualified entries do not qualify), have no cash value, are not transferable, and are delivered by the Sponsor after the entry '
-            f'is confirmed. Gift cards are subject to the issuer\'s terms.']
+            f'is confirmed. Gift cards are subject to the issuer\'s terms.'
+            + ('' if on else f' Call your number ended on {core.GUESS_ENDED}; calls made on entries before then are honored as described above.')]
 
 
 def rules_sections(camp, x):

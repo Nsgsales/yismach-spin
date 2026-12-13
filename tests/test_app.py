@@ -29,6 +29,8 @@ def no_promo(monkeypatch):
     monkeypatch.setattr(core, 'DREIDEL_V2_AT', 0.0)
     monkeypatch.setattr(core, 'GUESS_LAUNCH', False)
     monkeypatch.setattr(core, 'DREIDEL_STOP', False)
+    monkeypatch.setattr(core, 'GUESS_STOP', False)
+    monkeypatch.setattr(core, 'GUESS_ENDED', '')
 
 
 @pytest.fixture
@@ -1343,3 +1345,23 @@ def test_blast_email_carries_call_your_number(client, admin, tmp_path):
     core.send_blast_email(c, core.get_campaign(c), 'New', 'Hi', 'b@example.com', 'Test Person', '', core.blast_id('New', 'Hi'))
     m = c.execute("SELECT body_text, body_html FROM emails WHERE subject='New'").fetchone()
     assert 'CALL YOUR NUMBER' in m[0] and '$250 Gourmet Glatt gift card' in m[1] and '181&ndash;240' in m[1] and 'Maccabee Shield' in m[1]
+
+
+def test_guess_stop_switches_it_off_and_keeps_old_calls(client, admin, make, tmp_path, monkeypatch):
+    admin.put('/api/admin/campaign', json={'guess_enabled': True}, headers=ADMIN)
+    monkeypatch.setattr(appmod.secrets, 'choice', lambda seq: 200 if 200 in seq else seq[0])
+    assert spin(client, email='w@example.com', guess_range=4).json['guess']['won'] == 'range'
+    monkeypatch.setattr(core, 'GUESS_STOP', True)
+    c2 = make(tmp_path / 'r.sqlite').test_client()  # restart on the same database
+    assert c2.get('/api/status').json['guess_active'] is False
+    assert c2.get('/api/campaign').json['campaign']['guess_enabled'] is False
+    rules = json.dumps(c2.get('/api/legal').json)
+    assert '(d) Call your number' in rules and 'Call your number ended on' in rules
+    monkeypatch.setattr(appmod.secrets, 'choice', lambda seq: 77 if 77 in seq else seq[0])
+    assert spin(c2, email='n@example.com', guess_exact=77).json['guess'] is None  # new calls ignored
+    a2 = make(tmp_path / 'r.sqlite').test_client()
+    a2.post('/api/admin/login', json={'username': 'admin', 'password': 'local-demo-only'})
+    assert a2.put('/api/admin/campaign', json={'guess_enabled': True}, headers=ADMIN).status_code == 200
+    assert make(tmp_path / 'r.sqlite').test_client().get('/api/status').json['guess_active'] is True  # runs once only
+    w = a2.get('/api/admin/guess-winners').json
+    assert [x['number'] for x in w['winners']] == [200]
