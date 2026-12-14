@@ -1426,3 +1426,9 @@ def test_cap_launch_switches_on_once(client, admin, make, tmp_path, monkeypatch)
     a2.post('/api/admin/login', json={'username': 'admin', 'password': 'local-demo-only'})
     a2.put('/api/admin/campaign', json={'price_cap': 0}, headers=ADMIN)
     assert make(tmp_path / 'r.sqlite').test_client().get('/api/campaign').json['campaign']['price_cap'] == 0  # runs once only
+
+
+def test_contacts_carry_personal_share_link(client, admin):
+    spin(client, email='p@example.com')
+    rows = admin.get('/api/admin/contacts').json['contacts']
+    assert rows and '?ref=' in rows[0]['link']

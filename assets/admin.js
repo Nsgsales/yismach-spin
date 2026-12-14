@@ -467,17 +467,17 @@
     catch (err) { toast(err.message, true); }
   });
   /* WhatsApp / text everyone */
-  const WA_DEFAULT = `Hi {first}! ⚡ NEXT 3 HOURS ONLY: HALF-PRICE BLITZ on the Golden Spin!\n\nFor the next 3 hours, every spin is 50% off: land on 118, pay just $59. Plus buy 2 and get a 3rd entry FREE.\n\nDinner for two at 10 top kosher restaurants, transportation included.\n\n👉 https://spin.yismachmosheofwoodmere.com/?v=3`;
+  const WA_DEFAULT = `Hi {first}! 🔥 We're closing out the *Golden Spin* and need YOUR help 🙏\n\n👉 Please share your personal link with all your friends & family. For every *2 tickets* sold through it, you get a *FREE entry*! 🎟️\n\n💥 And the most anyone pays now is *$180*, no matter what they spin!\n\nYour link:\n{link}`;
   const waStore = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
-  let waDone = new Set(JSON.parse(waStore.get('waDone', '[]')));
+  let waDone = new Set(JSON.parse(waStore.get('waDone2', '[]')));
   async function loadWa() {
-    if (!$('waMsg').value) $('waMsg').value = waStore.get('waMsg', WA_DEFAULT);
+    if (!$('waMsg').value) $('waMsg').value = waStore.get('waMsg2', WA_DEFAULT);
     try { S.wa = (await api('/api/admin/contacts')).contacts; renderWa(); } catch (err) { $('waCount').textContent = err.message; }
   }
   function renderWa() {
     const msg = $('waMsg').value;
     $('waRows').innerHTML = (S.wa || []).map(p => {
-      const text = msg.replaceAll('{first}', (p.name || '').split(' ')[0] || 'there');
+      const text = msg.replaceAll('{first}', (p.name || '').split(' ')[0] || 'there').replaceAll('{link}', p.link || 'https://spin.yismachmosheofwoodmere.com');
       const done = waDone.has(p.wa);
       return `<tr style="${done ? 'opacity:.45' : ''}"><td style="width:30px"><input type="checkbox" data-wad="${p.wa}" ${done ? 'checked' : ''}></td>
         <td>${esc(p.name)}<span class="sub">${esc(p.phone)}${p.tickets ? ` · ${p.tickets} ticket${p.tickets === 1 ? '' : 's'}` : ' · sharer'}</span></td>
@@ -487,8 +487,8 @@
     const n = (S.wa || []).length;
     $('waCount').textContent = `${n} people · ${[...waDone].filter(x => (S.wa || []).some(p => p.wa === x)).length} done`;
   }
-  const waSave = () => waStore.set('waDone', JSON.stringify([...waDone]));
-  $('waMsg').addEventListener('input', () => { waStore.set('waMsg', $('waMsg').value); renderWa(); });
+  const waSave = () => waStore.set('waDone2', JSON.stringify([...waDone]));
+  $('waMsg').addEventListener('input', () => { waStore.set('waMsg2', $('waMsg').value); renderWa(); });
   $('waRows').addEventListener('change', (e) => { const k = e.target.dataset.wad; if (!k) return; e.target.checked ? waDone.add(k) : waDone.delete(k); waSave(); renderWa(); });
   $('waRows').addEventListener('click', (e) => { const a = e.target.closest('[data-wago]'); if (!a) return; waDone.add(a.dataset.wago); waSave(); setTimeout(renderWa, 300); });
   $('waReset').addEventListener('click', () => { if (!confirm('Clear all ticks?')) return; waDone = new Set(); waSave(); renderWa(); });

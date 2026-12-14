@@ -1021,8 +1021,11 @@ def contacts(c):
         if len(digits) < 11 or digits in out:
             continue
         out[digits] = dict(name=r['name'], phone=r['phone'], wa=digits, email=r['email'])
+    site = SITE_URL or 'https://spin.yismachmosheofwoodmere.com'
     for d in out.values():
         d['tickets'] = c.execute("SELECT COUNT(*) FROM entries WHERE status='paid' AND lower(email)=lower(?)", (d['email'],)).fetchone()[0]
+        a = c.execute('SELECT code FROM ambassadors WHERE lower(email)=lower(?)', (d['email'],)).fetchone()
+        d['link'] = f"{site}/?ref={a['code']}" if a else site  # their personal share link, for {link} in the message
     return list(out.values())
 
 
