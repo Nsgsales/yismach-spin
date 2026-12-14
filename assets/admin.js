@@ -473,6 +473,7 @@
   async function loadWa() {
     if (!$('waMsg').value) $('waMsg').value = waStore.get('waMsg2', WA_DEFAULT);
     try { S.wa = (await api('/api/admin/contacts')).contacts; renderWa(); } catch (err) { $('waCount').textContent = err.message; }
+    smsStatus();
   }
   function renderWa() {
     const msg = $('waMsg').value;
@@ -487,6 +488,32 @@
     const n = (S.wa || []).length;
     $('waCount').textContent = `${n} people · ${[...waDone].filter(x => (S.wa || []).some(p => p.wa === x)).length} done`;
   }
+  async function smsStatus(extra = {}) {
+    try {
+      const d = await api('/api/admin/sms/preview', { method: 'POST', body: { message: $('waMsg').value, ...extra } });
+      $('smsFrom').textContent = d.configured ? d.sender : 'not set up yet';
+      $('smsSample').textContent = d.sample ? 'Preview: ' + d.sample : '';
+      $('smsCount').textContent = d.running ? `Sending… ${d.sent + d.failed} of ${d.total} done${d.failed ? ` (${d.failed} failed)` : ''}.`
+        : (d.total ? `Last run: ${d.sent} sent${d.failed ? `, ${d.failed} failed` : ''}. ` : '') + `${d.pending} ${d.pending === 1 ? 'number' : 'numbers'} will get this text.` + (d.configured ? '' : ' Texting is not set up yet (Twilio settings on Render).');
+      $('smsErr').textContent = (d.errors || []).join('\n');
+      $('smsGo').disabled = d.running || !d.pending || !d.configured;
+      $('smsTestGo').disabled = !d.configured;
+      if (d.running) setTimeout(smsStatus, 3000);
+      return d;
+    } catch (err) { $('smsCount').textContent = err.message; $('smsGo').disabled = true; }
+  }
+  let smsT = null;
+  $('waMsg').addEventListener('input', () => { clearTimeout(smsT); smsT = setTimeout(smsStatus, 600); });
+  $('smsTestGo').addEventListener('click', async () => {
+    const d = await smsStatus({ test_to: $('smsTest').value });
+    if (d && d.test_status) toast(`Test text ${d.test_status}`, d.test_status !== 'sent');
+  });
+  $('smsGo').addEventListener('click', async () => {
+    const n = ($('smsCount').textContent.match(/(\d+) numbers? will/) || [])[1] || '';
+    if (!confirm(`Text this message to ${n || 'everyone'} ${n === '1' ? 'person' : 'people'} from the Yismach Moshe number?`)) return;
+    try { const r = await api('/api/admin/sms', { method: 'POST', body: { message: $('waMsg').value, confirm: 'SEND' } }); toast(`Texting ${r.total}…`); smsStatus(); }
+    catch (err) { toast(err.message, true); }
+  });
   const waSave = () => waStore.set('waDone2', JSON.stringify([...waDone]));
   $('waMsg').addEventListener('input', () => { waStore.set('waMsg2', $('waMsg').value); renderWa(); });
   $('waRows').addEventListener('change', (e) => { const k = e.target.dataset.wad; if (!k) return; e.target.checked ? waDone.add(k) : waDone.delete(k); waSave(); renderWa(); });

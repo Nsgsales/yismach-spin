@@ -154,6 +154,13 @@
       <div class="card" id="waCard"><h3>WhatsApp or text everyone</h3>
         <p class="muted small" style="margin-top:0">Everyone who bought or signed up to share, one row per phone number. Each button opens the message already written to that person, from your own phone. Tick them off as you go (saved on this device). On a computer, WhatsApp opens WhatsApp Web; the Text button works best from a phone.</p>
         <label class="small">Message ({first} = their first name, {link} = their own share link)<textarea id="waMsg" rows="6" style="width:100%"></textarea></label>
+        <div class="sms-box" style="border:1px solid #d4a64a;border-radius:12px;padding:12px;margin:10px 0">
+          <p style="margin:0 0 6px"><b>📲 Text everyone at once</b> <span class="muted small">from Yismach Moshe’s texting number (<span id="smsFrom">not set up</span>), not your phone. Uses the message above. “Reply STOP to opt out.” is added automatically. Each number gets a given message once, so pressing Send again only finishes anyone missed.</span></p>
+          <p class="muted small" id="smsSample" style="white-space:pre-wrap;margin:6px 0"></p>
+          <div class="row" style="margin-bottom:8px"><input id="smsTest" type="tel" placeholder="Send a test text to (your cell)" style="flex:1"><button class="btn sm" id="smsTestGo">Send test</button></div>
+          <div class="row"><span class="muted small" id="smsCount"></span><button class="btn primary" id="smsGo">Text everyone</button></div>
+          <p class="muted small" id="smsErr" style="white-space:pre-wrap;color:#e88"></p>
+        </div>
         <div class="row" style="margin:8px 0"><span class="muted small" id="waCount"></span><button class="btn sm" id="waReset">Clear ticks</button></div>
         <div class="table-wrap" style="max-height:60vh;overflow:auto"><table><tbody id="waRows"></tbody></table></div></div>
       <div class="card" id="guessCard"><h3>🎯 Call your number: winners</h3>

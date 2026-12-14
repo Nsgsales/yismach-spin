@@ -2,7 +2,7 @@
 
 Payments: simulated, Stripe TEST mode, or Stripe LIVE mode. Live needs live keys AND RAFFLE_LIVE_PAYMENTS=1.
 """
-import copy, hashlib, hmac, html, json, os, re, secrets, smtplib, sqlite3, time, urllib.parse
+import base64, copy, hashlib, hmac, html, json, os, re, secrets, smtplib, sqlite3, time, urllib.parse, urllib.request
 from datetime import datetime, timezone
 from email.message import EmailMessage
 from zoneinfo import ZoneInfo
@@ -199,6 +199,9 @@ SCHEMA = [
         phone TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'self', reward_status TEXT NOT NULL DEFAULT 'none',
         fulfilled_at TEXT, notes TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP)''',
     'CREATE UNIQUE INDEX IF NOT EXISTS ambassadors_email ON ambassadors(lower(email))',
+    '''CREATE TABLE IF NOT EXISTS texts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL,
+        provider_ref TEXT, error TEXT, blast TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP)''',
     '''CREATE TABLE IF NOT EXISTS transactions (
         id INTEGER PRIMARY KEY AUTOINCREMENT, entry_id INTEGER, request_id TEXT, kind TEXT NOT NULL,
         amount_cents INTEGER NOT NULL, status TEXT NOT NULL, provider_ref TEXT, message TEXT,
@@ -1007,6 +1010,73 @@ def blast_recipients(c, bid):
         if k not in sent and k not in people:
             people[k] = (r['email'], r['name'], r['phone'] or '')
     return list(people.values())
+
+
+# ─────────────── text messages (Twilio): sent from Yismach Moshe's own texting number, never a personal phone ───────────────
+SMS_STOP = 'Reply STOP to opt out.'
+
+
+def sms_configured():
+    return bool(os.environ.get('TWILIO_ACCOUNT_SID') and os.environ.get('TWILIO_AUTH_TOKEN')
+                and (os.environ.get('TWILIO_FROM') or os.environ.get('TWILIO_MESSAGING_SERVICE_SID')))
+
+
+def sms_from_label():
+    return os.environ.get('TWILIO_FROM') or ('messaging service' if os.environ.get('TWILIO_MESSAGING_SERVICE_SID') else '')
+
+
+def sms_body(template, person):
+    """The text for one person: {first} and {link} filled in, opt-out line added."""
+    first = (person.get('name') or '').split()[0] if (person.get('name') or '').split() else 'there'
+    body = template.replace('{first}', first).replace('{link}', person.get('link') or SITE_URL or 'https://spin.yismachmosheofwoodmere.com').strip()
+    body = re.sub(r'\*([^*\n]+)\*', r'\1', body)  # WhatsApp *bold* shows as literal stars in a text
+    return body if 'STOP' in body.upper() else f'{body}\n\n{SMS_STOP}'
+
+
+def sms_send(to, body):
+    """Send one text through Twilio. Returns (ok, message_sid, error)."""
+    sid, tok = os.environ.get('TWILIO_ACCOUNT_SID', ''), os.environ.get('TWILIO_AUTH_TOKEN', '')
+    data = {'To': to, 'Body': body}
+    if os.environ.get('TWILIO_MESSAGING_SERVICE_SID'):
+        data['MessagingServiceSid'] = os.environ['TWILIO_MESSAGING_SERVICE_SID']
+    else:
+        data['From'] = os.environ.get('TWILIO_FROM', '')
+    req = urllib.request.Request(f'https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json',
+                                 data=urllib.parse.urlencode(data).encode(), method='POST',
+                                 headers={'Authorization': 'Basic ' + base64.b64encode(f'{sid}:{tok}'.encode()).decode()})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            d = json.loads(r.read() or b'{}')
+        return True, d.get('sid'), None
+    except urllib.error.HTTPError as e:
+        try:
+            d = json.loads(e.read() or b'{}')
+            err = f"{d.get('code')}: {d.get('message')}"
+        except Exception:  # noqa: BLE001
+            err = f'HTTP {e.code}'
+        return False, None, err[:300]
+    except Exception as e:  # noqa: BLE001
+        return False, None, str(e)[:300]
+
+
+def sms_blast_id(message):
+    return 'sms:' + hashlib.sha256(message.encode()).hexdigest()[:16]
+
+
+def sms_recipients(c, bid):
+    """Everyone with a phone number who hasn't had this text yet: [contact dict with 'to' = +E.164]."""
+    done = {r[0] for r in c.execute("SELECT phone FROM texts WHERE blast=? AND status='sent'", (bid,))}
+    out = []
+    for p in contacts(c):
+        to = '+' + p['wa']
+        if to not in done:
+            out.append(dict(p, to=to))
+    return out
+
+
+def record_text(c, to, body, ok, msg_sid, err, bid):
+    c.execute('INSERT INTO texts(phone,body,status,provider_ref,error,blast) VALUES(?,?,?,?,?,?)',
+              (to, body, 'sent' if ok else 'failed', msg_sid, err, bid))
 
 
 def contacts(c):

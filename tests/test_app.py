@@ -1,4 +1,4 @@
-import json, os, sqlite3, sys, threading, uuid
+import json, os, sqlite3, sys, threading, time, uuid
 from pathlib import Path
 
 import pytest
@@ -1432,3 +1432,27 @@ def test_contacts_carry_personal_share_link(client, admin):
     spin(client, email='p@example.com')
     rows = admin.get('/api/admin/contacts').json['contacts']
     assert rows and '?ref=' in rows[0]['link']
+
+
+def test_text_everyone_through_twilio(client, admin, monkeypatch):
+    spin(client, email='a@example.com', name='Avi Katz', phone='(718) 555-0101')
+    spin(client, email='b@example.com', name='Bina Roth', phone='(718) 555-0102')
+    msg = {'message': 'Hi {first}! *Share* your link: {link}'}
+    d = admin.post('/api/admin/sms/preview', json=msg, headers=ADMIN).json
+    assert d['configured'] is False and d['pending'] == 2 and 'Reply STOP to opt out.' in d['sample'] and '?ref=' in d['sample']
+    assert admin.post('/api/admin/sms', json=dict(msg, confirm='SEND'), headers=ADMIN).status_code == 409  # not set up
+    for k, v in (('TWILIO_ACCOUNT_SID', 'AC1'), ('TWILIO_AUTH_TOKEN', 't'), ('TWILIO_FROM', '+18885550000')):
+        monkeypatch.setenv(k, v)
+    sent = []
+    monkeypatch.setattr(core, 'sms_send', lambda to, body: (sent.append((to, body)) or (to != '+17185550102', 'SM1', None if to != '+17185550102' else '21610: unsubscribed')))
+    t = admin.post('/api/admin/sms/preview', json=dict(msg, test_to='718-555-0199'), headers=ADMIN).json
+    assert t['test_status'] == 'sent' and sent[-1][0] == '+17185550199' and sent[-1][1].startswith('[TEST] Hi Test!')
+    assert admin.post('/api/admin/sms', json=dict(msg, confirm='SEND'), headers=ADMIN).json['total'] == 2
+    for _ in range(50):
+        d = admin.post('/api/admin/sms/preview', json=msg, headers=ADMIN).json
+        if not d['running']:
+            break
+        time.sleep(0.1)
+    assert d['sent'] == 1 and d['failed'] == 1 and d['pending'] == 1 and '21610' in d['errors'][0]
+    bodies = {to: b for to, b in sent}
+    assert bodies['+17185550101'].startswith('Hi Avi! Share your link: http') and bodies['+17185550101'].endswith('Reply STOP to opt out.')

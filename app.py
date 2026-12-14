@@ -1353,6 +1353,77 @@ def create_app(db_path=None):
         threading.Thread(target=run, daemon=True).start()
         return jsonify(ok=True, total=len(people))
 
+    sms_job = {'running': False, 'sent': 0, 'failed': 0, 'total': 0, 'errors': []}
+
+    def sms_message():
+        d = request.get_json(silent=True) or {}
+        msg = str(d.get('message', '')).strip()
+        return (msg if 10 <= len(msg) <= 1200 else None), d
+
+    @app.post('/api/admin/sms/preview')
+    def sms_preview():
+        """Who would get this text, a sample of what the first person sees, and (with test_to) a test text to one number."""
+        msg, d = sms_message()
+        if not msg:
+            return jsonify(error='Write a message first.'), 400
+        with connect() as c:
+            people = core.sms_recipients(c, core.sms_blast_id(msg))
+            sample = core.sms_body(msg, people[0]) if people else core.sms_body(msg, {'name': 'Sarah', 'link': ''})
+            test = None
+            if d.get('test_to'):
+                to = core.clean_phone(d.get('test_to'))
+                digits = re.sub(r'\D', '', to or '')
+                if len(digits) == 10:
+                    digits = '1' + digits
+                if len(digits) < 11:
+                    return jsonify(error='Enter a valid phone number for the test.'), 400
+                if not core.sms_configured():
+                    return jsonify(error='Texting is not set up yet (Twilio settings on Render).'), 409
+                body = '[TEST] ' + core.sms_body(msg, {'name': 'Test', 'link': (people[0]['link'] if people else '')})
+                ok, ref, err = core.sms_send('+' + digits, body)
+                core.record_text(c, '+' + digits, body, ok, ref, err, 'test')
+                core.log(c, actor(), 'sms_test', ok=ok, error=err)
+                c.commit()
+                test = 'sent' if ok else f'failed: {err}'
+        return jsonify(ok=True, pending=len(people), sample=sample, test_status=test, configured=core.sms_configured(),
+                       sender=core.sms_from_label(), **sms_job)
+
+    @app.post('/api/admin/sms')
+    def sms_send_all():
+        """Text the message to everyone with a phone number. Each number gets a given message once; pressing again only resumes."""
+        msg, d = sms_message()
+        if not msg:
+            return jsonify(error='Write a message first.'), 400
+        if d.get('confirm') != 'SEND':
+            return jsonify(error='Confirm to send.'), 400
+        if not core.sms_configured():
+            return jsonify(error='Texting is not set up yet (Twilio settings on Render).'), 409
+        if sms_job['running']:
+            return jsonify(error='Already sending.'), 409
+        bid = core.sms_blast_id(msg)
+        with connect() as c:
+            people = core.sms_recipients(c, bid)
+            core.log(c, actor(), 'sms_blast_started', count=len(people))
+        sms_job.update(running=True, sent=0, failed=0, total=len(people), errors=[])
+
+        def run():
+            try:
+                for p in people:
+                    body = core.sms_body(msg, p)
+                    ok, ref, err = core.sms_send(p['to'], body)
+                    with connect() as c:
+                        core.record_text(c, p['to'], body, ok, ref, err, bid)
+                        c.commit()
+                    sms_job['sent' if ok else 'failed'] += 1
+                    if not ok and len(sms_job['errors']) < 20:
+                        sms_job['errors'].append(f"{p['name']} ({p['phone']}): {err}")
+                    time.sleep(0.5)  # stay under the number's sending rate
+            finally:
+                sms_job['running'] = False
+
+        threading.Thread(target=run, daemon=True).start()
+        return jsonify(ok=True, total=len(people))
+
     @app.get('/api/admin/ambassadors/<int:aid>/credit')
     def admin_credit_list(aid):
         """Paid tickets, marked with who each one is credited to, for crediting sales made without the link."""
