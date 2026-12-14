@@ -419,7 +419,13 @@
     if ($('blastSubject').value || $('blastMsg').value) return;
     try {
       const st = await (await fetch('/api/status', { cache: 'no-store' })).json();
-      if (!(st.blitz_active || st.bogo_active || st.dreidel_active || st.guess_active) || $('blastSubject').value || $('blastMsg').value) return;
+      if ($('blastSubject').value || $('blastMsg').value) return;
+      if (!(st.blitz_active || st.bogo_active || st.dreidel_active || st.guess_active)) {
+        if (!(st.price_cap > 0)) return;  // final push: max $180 + free entry for every 2 tickets sold through your link
+        $('blastSubject').value = "🔥 We're closing out the Golden Spin: please share your link!";
+        $('blastMsg').value = "We're making the final push to close out the Golden Spin, and we need YOUR help!\n\nPlease share your personal link (below) with every friend and family member. For every 2 tickets sold through your link, you get a FREE entry, automatically.\n\nAnd here's what makes it easy to say yes: the most anyone pays now is $180, no matter what they spin. Land on 300? Still just $180.\n\nOnly 360 entries, and they're almost gone. Haven't entered yet? Now's the time.\n\nLet's finish this together. Thank you for supporting Yismach Moshe!";
+        blastStatus(); return;
+      }
       if (!st.blitz_active && !st.bogo_active && !st.dreidel_active) {
         $('blastSubject').value = '🎯 New: call your number & win a Gourmet Glatt gift card';
         $('blastMsg').value = "We just launched something new on the Golden Spin: Call your number!\n\nBefore you spin, pick your number and your range. Hit your exact number and you win a $250 Gourmet Glatt gift card. Land in your range and you win a $25 Gourmet Glatt gift card. Do both, it's free with every spin, and about 1 in 6 spins wins.\n\nOnly 360 entries and more than 150 are already gone. Call it, spin it, and good luck!";
