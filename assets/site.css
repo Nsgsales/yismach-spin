@@ -572,3 +572,8 @@ mark.ph{background:rgba(255,181,71,.14);color:#ffc976;border:1px dashed rgba(255
 .r-guess.won{border-style:solid;border-color:#f2d084;background:rgba(242,208,132,.2);box-shadow:0 0 24px rgba(242,208,132,.25)}
 .guess.pulse{animation:guessPulse 1.6s ease}
 @keyframes guessPulse{0%,100%{box-shadow:0 0 0 0 rgba(242,208,132,0)}30%{box-shadow:0 0 0 6px rgba(242,208,132,.45)}}
+
+.cap-big{border-color:#ffb86b;background:linear-gradient(120deg,rgba(255,140,60,.30),rgba(212,166,74,.16));animation:dreidelPulse 2.2s ease-out infinite}
+.cap-big .pb-h{color:#fff3cf}
+@media (prefers-reduced-motion:reduce){.cap-big{animation:none}}
+.sb-free{margin:8px 0 10px;font-size:.92rem;color:#ffe3a3;font-weight:600}

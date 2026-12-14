@@ -39,7 +39,8 @@ def context(camp, info, site_url=''):
         phone=ph(camp.get('org_phone'), 'Contact telephone'),
         purpose=ph(camp.get('campaign_purpose'), 'Purpose of the fundraising campaign'),
         number=ph(camp.get('campaign_number'), 'Campaign identification number'),
-        title=camp['title'], n=n, min=core.money(unit), max=core.money(unit * n), unit=core.money(unit),
+        title=camp['title'], n=n, min=core.money(unit), max=core.money(unit * core.capped(camp, n)), unit=core.money(unit),
+        cap=core.capped(camp, n) < n and core.capped(camp, n), every=int(camp.get('referral_free_every') or 0) if camp.get('referral_enabled') else 0,
         # No dates set yet: open-ended wording. Entering a date in the admin replaces it automatically.
         start=fmt_dt(camp.get('start_at')) or 'the date these Official Rules are first posted on the website',
         end=fmt_dt(camp.get('end_at')) or 'the closing date the Sponsor announces on the website at least 7 days in advance',
@@ -166,11 +167,14 @@ def rules_sections(camp, x):
         {'h': '5. Entry Methods', 'p': [
             f'(a) Donation entry. Visit {x["site"]}, provide your name, email address and telephone number, review and accept the payment '
             f'authorization, and spin. The system assigns a random, unused entry number from 1 to {x["n"]}. Your donation amount equals '
-            f'your entry number multiplied by {x["unit"]}, so it is between {x["min"]} and {x["max"]}. The range is shown before you authorize '
+            f'your entry number multiplied by {x["unit"]}'
+            + (f', up to a maximum of {x["max"]}: any entry number above {x["cap"]} donates {x["max"]}' if x['cap'] else '')
+            + f', so it is between {x["min"]} and {x["max"]}. The range is shown before you authorize '
             f'payment, and the exact amount is shown as soon as your number is assigned. The amount does not affect your chance of winning.',
+            *([] if x['cap'] and x['cap'] <= 180 else [
             'Fixed-price option. Instead of a random amount, you may choose a flat donation of $180 for one entry. The entry still '
             'receives a random, unused entry number from the same pool and is treated exactly like every other entry in the drawing. '
-            'The option you choose does not affect the odds of any entry.',
+            'The option you choose does not affect the odds of any entry.']),
             *([f'Maccabee Shield. You may instead pay a flat ${int(camp["magen_fee"])} up front with your random-number donation; the amount for your '
                f'entry number is then capped at ${int(camp["magen_cap"])}, so your total donation is between ${int(camp["magen_fee"]) + 1} and '
                f'${int(camp["magen_fee"]) + min(int(camp["magen_cap"]), int(x["n"]))}. The entry receives a random, unused number from the same pool '
@@ -179,6 +183,13 @@ def rules_sections(camp, x):
             limit,
             *dreidel_rules(camp),
             *guess_rules(camp, x),
+            *([f'(e) Share-link free entries. Every entrant receives a personal share link. For every {x["every"]} paid online entries made '
+               f'through a person\'s link by other people, the link owner automatically receives one free entry, with a random, unused '
+               f'number from the same pool, confirmed by email. Entries made by the link owner'
+               + (f', and entries made before {core.referral_since_text()},' if core.REFERRAL_SINCE else '')
+               + f' do not count. Free entries are subject to the per-person limit, have no cash value, are not transferable, and are not '
+               f'issued once all {x["n"]} entries have been issued. Entries obtained through fake identities or self-referral are void.']
+              if x['every'] else []),
             'Duplicate entries beyond the limit, and incomplete, illegible, late, automated, mechanically reproduced, bulk or fraudulent '
             'entries, are void. Using multiple email addresses, identities or devices to get around the limit voids all of that '
             'person\'s entries. Entries are processed in the order received. Proof of sending is not proof of receipt.']},

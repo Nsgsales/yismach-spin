@@ -298,6 +298,7 @@ def create_app(db_path=None):
         return dict(code=amb['code'], first_name=amb['name'].split()[0][:40], sold=sold,
                     threshold=int(camp['referral_threshold']), reward=reward,
                     earned=bool(reward) and sold >= int(camp['referral_threshold']),
+                    free_every=int(camp.get('referral_free_every') or 0), free_progress=core.referral_progress(c, camp, amb),
                     link=request.host_url.rstrip('/') + '/?ref=' + amb['code'])
 
     @app.get('/api/ambassadors/<code>')
@@ -400,6 +401,42 @@ def create_app(db_path=None):
                 return None
 
         bonus = []
+        referral_free = []  # free entries this purchase earned for the link owner (numbers are not shown to the buyer)
+
+        def award_referral(camp, amb):
+            """Every N tickets bought through someone's link: give the link owner a free entry. Never blocks the paid entry."""
+            try:
+                c3 = connect()
+                try:
+                    c3.execute('BEGIN IMMEDIATE')
+                    owed = core.referral_owed(c3, camp, amb)
+                    lim = int(camp.get('entries_per_person') or 0)
+                    if lim:
+                        owed = min(owed, max(lim - core.person_entry_count(c3, amb['email']), 0))
+                    new_ids = []
+                    for k in range(owed):
+                        taken = core.active_numbers(c3)
+                        available = [x for x in range(1, core.get_max_tickets(c3) + 1) if x not in taken]
+                        if not available:
+                            break
+                        num = secrets.choice(available)
+                        cur = c3.execute('''INSERT INTO entries(number,name,email,phone,request_id,amount_cents,status,method,consent_at,
+                                             consent_text,rules_version,campaign_number,marketing_opt_in,payment_mode,package,notes)
+                                           VALUES(?,?,?,?,?,0,'free','free',?,?,?,?,0,?,?,?)''',
+                                         (num, amb['name'], amb['email'], amb['phone'] or '', f'{rid}-ref{k + 1}', core.now_iso(),
+                                          f"Free referral entry: every {camp.get('referral_free_every')} tickets bought through link {amb['code']}.",
+                                          camp.get('rules_version'), camp.get('campaign_number'), core.PAYMENT_MODE, core.REFERRAL_PACKAGE,
+                                          f"Referral reward (link {amb['code']})"))
+                        new_ids.append(cur.lastrowid)
+                        referral_free.append(num)
+                        core.log(c3, 'system', 'referral_entry_awarded', entry_id=cur.lastrowid, number=num, email=amb['email'], code=amb['code'])
+                    c3.commit()
+                finally:
+                    c3.close()
+                for eid in new_ids:
+                    send_free_entry_email(eid, camp)
+            except Exception as ex:  # noqa: BLE001
+                app.logger.warning('referral entry not awarded for %s: %s', amb['code'], ex)
 
         def result(entry, camp):
             with connect() as c2:
@@ -414,8 +451,10 @@ def create_app(db_path=None):
                            payment_status=entry['status'], payment_mode=core.PAYMENT_MODE, simulated=not is_stripe, processor=gateway.name,
                            email_status=entry_email_status(entry['id']), title=camp['title'],
                            bonus=bonus, guess=guess, promo=dict(active=promo, buy=core.promo_buy(camp), one_more=promo and core.promo_buy(camp) > 1 and paid_today % core.promo_buy(camp) == core.promo_buy(camp) - 1),
-                           half_offer=offer or None, blitz=entry['package'] == 'spin' and entry['amount_cents'] < entry['number'] * int(camp['unit_price_cents']),
-                           full_number_amount=core.money(entry['number'] * int(camp['unit_price_cents'])),
+                           half_offer=offer or None, blitz=entry['package'] == 'spin' and entry['amount_cents'] < core.capped(camp, entry['number']) * int(camp['unit_price_cents']),
+                           full_number_amount=core.money(core.capped(camp, entry['number']) * int(camp['unit_price_cents'])),
+                           capped=entry['package'] in ('spin', 'half') and core.capped(camp, entry['number']) < entry['number'],
+                           price_cap=int(camp.get('price_cap') or 0),
                            dreidel=dict(name=core.dreidel_prize(dreidel_row)[3], prize=core.dreidel_prize(dreidel_row)[4],
                                         bonus=dreidel_bonus) if dreidel_row else None)
 
@@ -490,8 +529,9 @@ def create_app(db_path=None):
                     c.commit()
                 return jsonify(error=info['sales_message']), 409
             m, unit = info['max_tickets'], info['unit_price_cents']
+            cm = core.capped(camp, m)  # the most a spin can cost
             blitz = pkg == 'spin' and bool(core.blitz_window(camp) or (d.get('blitz') is True and core.blitz_recently_ended(camp)))
-            max_auth = fixed_total if fixed_total else unit * m // 2 if (half or blitz) else unit * m
+            max_auth = fixed_total if fixed_total else unit * cm // 2 if (half or blitz) else unit * cm
             if pkg == core.MAGEN_PACKAGE:
                 max_auth = core.magen_max(camp, unit, m)
             dreidel_pct = 0
@@ -507,7 +547,7 @@ def create_app(db_path=None):
                     return jsonify(error=err + ' Your card was not charged.', dreidel_expired=True), 409
                 p = core.dreidel_prize(dreidel_row)
                 dreidel_pct = p[2] if p[1] == 'pct' else 0
-                max_auth = unit * m * (100 - dreidel_pct) // 100
+                max_auth = unit * cm * (100 - dreidel_pct) // 100
 
             # 1. Authorize the maximum possible amount before a number is assigned.
             #    (One-tap half-price spin: nothing is held; the saved card is charged once the number is known.)
@@ -551,10 +591,10 @@ def create_app(db_path=None):
                 amounts = [core.magen_amount(camp, n, unit)]
                 consent = core.magen_auth_text(camp, info)
             elif blitz:
-                amounts = [core.half_amount(n, unit)]
+                amounts = [core.half_amount(core.capped(camp, n), unit)]
                 consent = core.half_auth_text(camp, info) + ' (half-price blitz)'
             elif dreidel_row is not None:
-                amounts = [core.dreidel_amount(n, unit, dreidel_pct)] if dreidel_pct else [n * unit]
+                amounts = [core.dreidel_amount(core.capped(camp, n), unit, dreidel_pct)] if dreidel_pct else [core.capped(camp, n) * unit]
                 consent = core.auth_text(camp, info) + f" (Chanukah dreidel prize: {core.dreidel_prize(dreidel_row)[4]})"
                 used = c.execute('UPDATE dreidel_spins SET used_request_id=? WHERE token=? AND used_request_id IS NULL', (rid, dreidel_token))
                 if not used.rowcount:
@@ -564,7 +604,7 @@ def create_app(db_path=None):
                     c.commit()
                     return jsonify(error='This dreidel prize has already been used. Your card was not charged.'), 409
             elif half:
-                amounts = [core.half_amount(n, unit)]
+                amounts = [core.half_amount(core.capped(camp, n), unit)]
                 consent = core.half_auth_text(camp, info)
                 used = c.execute('UPDATE half_offers SET used_request_id=? WHERE token=? AND used_request_id IS NULL', (rid, half_token))
                 if not used.rowcount:  # someone already used this offer in a parallel request
@@ -574,7 +614,7 @@ def create_app(db_path=None):
                     c.commit()
                     return jsonify(error='This half-price offer has already been used.'), 409
             else:
-                amounts = [n * unit]
+                amounts = [core.capped(camp, n) * unit]
                 consent = core.auth_text(camp, info)
             amount = sum(amounts)
             ref_amb = core.ambassador_by_code(c, ref) if ref and camp.get('referral_enabled') else None
@@ -639,6 +679,8 @@ def create_app(db_path=None):
                     notice = core.staff_notice(c, c.execute('SELECT * FROM entries WHERE id=?', (eid,)).fetchone(), camp)
                     if notice:
                         core.send_staff_notice(connect, notice, eid)
+                if ref_amb:
+                    award_referral(camp, ref_amb)
                 # tell the link owner so they can thank the buyer
                 rows = [c.execute('SELECT * FROM entries WHERE id=?', (eid,)).fetchone() for eid in entry_ids]
                 notice = core.ambassador_notice(c, ref_amb, rows, camp) if ref_amb and core.SITE_URL else None

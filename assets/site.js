@@ -13,6 +13,20 @@ const PKGS = { chai: { n: 1, total: 180, label: 'Fixed price · $180' } };
 const magenOn = () => +((state.campaign || {}).magen_fee || 0) > 0;
 const pkgNow = () => { if (state.half) return 'half'; const r = document.querySelector('input[name="pkg"]:checked'); return r && (PKGS[r.value] || (r.value === 'magen' && magenOn())) ? r.value : 'spin'; };
 const spinTexts = {};
+const maxCents = () => state.maxCents || state.unit * state.max;
+/* price cap: no matter what you spin, the most you pay is the cap. The fixed-price option is pointless then, so it goes. */
+function fillCapLede() { $$('.capLede').forEach(e => { e.textContent = state.cap ? `, and never more than ${money(state.cap * state.unit)}` : ''; }); }
+function capSetup() {
+  const cap = state.cap, fixedOff = cap && cap * state.unit <= 18000;
+  $('capBtn').hidden = !cap;
+  if (cap) { $('capH').textContent = `The most you pay is ${money(cap * state.unit)}!`; $('capS').textContent = `No matter what you spin. Land on ${state.max}? You still pay just ${money(cap * state.unit)}.`; }
+  $$('.p-or, .fixed-copy').forEach(e => { e.hidden = !!fixedOff; });
+  const chai = document.querySelector('input[name="pkg"][value="chai"]');
+  if (chai) { chai.closest('label').hidden = !!fixedOff; if (fixedOff && chai.checked) { document.querySelector('input[name="pkg"][value="spin"]').checked = true; applyPkg(); } }
+  $('pkgs').hidden = !!fixedOff && $('magenPkg').hidden;
+  fillCapLede();
+  const sp = $('spinCapNote'); sp.hidden = !cap; if (cap) sp.textContent = ` · never more than ${money(cap * state.unit)}`;
+}
 function applyPkg() {
   const p = pkgNow(), f = PKGS[p];
   for (const id of ['authLede', 'authBox', 'authText']) if (!(id in spinTexts)) spinTexts[id] = $(id).innerHTML;
@@ -20,7 +34,7 @@ function applyPkg() {
   $('back').hidden = !!state.half;
   $('saveNote').hidden = !(p === 'spin' && (state.campaign || {}).half_active && state.processor.startsWith('stripe'));
   if (p === 'half' || (p === 'spin' && state.blitz)) {
-    const hmax = money(Math.floor(state.unit * state.max / 2));
+    const hmax = money(Math.floor(maxCents() / 2));
     $('authLede').innerHTML = `Spin again at <b>50% off</b>: you pay <b>half</b> the number you land on. Your card is authorized for up to <b>${hmax}</b>; you’re charged only half your number.`;
     $('authBox').innerHTML = `<div><span>Possible donation</span><strong>$1 – ${hmax}</strong></div><div><span>You’re charged</span><strong>Half your number</strong></div>`;
     $('authText').textContent = `I authorize a charge of half the randomly assigned number (rounded down to the dollar), between $1 and ${hmax}.`;
@@ -43,7 +57,7 @@ function applyPkg() {
     dn.hidden = false;
     dn.innerHTML = dpApplies() ? `🕎 <b>Your ${esc(pz.name)} prize is applied:</b> ${esc(pz.prize)}.` : `🕎 Your ${esc(pz.name)} prize works with the email you spun with: <b>${esc(pz.email)}</b>.`;
     if (dpApplies() && pz.kind === 'pct') {
-      const dmax = money(Math.floor(state.unit * state.max * (100 - pz.pct) / 100));
+      const dmax = money(Math.floor(maxCents() * (100 - pz.pct) / 100));
       $('authLede').innerHTML = `<b>${esc(pz.name)} prize:</b> you pay <b>${pz.pct}% less</b> than the number you land on. Your card is authorized for up to <b>${dmax}</b>; you’re charged only your discounted number.`;
       $('authBox').innerHTML = `<div><span>Possible donation</span><strong>$1 – ${dmax}</strong></div><div><span>You’re charged</span><strong>Your number − ${pz.pct}%</strong></div>`;
       $('authText').textContent = `I authorize a charge of the randomly assigned number less ${pz.pct}% (rounded down to the dollar), between $1 and ${dmax}.`;
@@ -51,7 +65,7 @@ function applyPkg() {
       return;
     }
   }
-  if (!f) { for (const id of ['authLede', 'authBox', 'authText']) $(id).innerHTML = spinTexts[id]; go.textContent = spinTexts.go; if (p === 'spin' && dpApplies() && DP.prize.kind === 'bogo') go.textContent = 'Spin · get 1 FREE'; return; }
+  if (!f) { for (const id of ['authLede', 'authBox', 'authText']) $(id).innerHTML = spinTexts[id]; fillCapLede(); go.textContent = spinTexts.go; if (p === 'spin' && dpApplies() && DP.prize.kind === 'bogo') go.textContent = 'Spin · get 1 FREE'; return; }
   const what = f.n === 1 ? 'one entry' : `${f.n} entries`;
   $('authLede').innerHTML = `Your card is charged <b>$${f.total}</b> for ${what}. The dreidel still spins to give you ${f.n === 1 ? 'a random number' : 'two random numbers'}.`;
   $('authBox').innerHTML = `<div><span>Your choice</span><strong>${f.label}</strong></div><div><span>You’re charged</span><strong>$${f.total}</strong></div>`;
@@ -658,8 +672,10 @@ function renderStatus(s) {
   state.max = s.max_tickets; state.unit = s.unit_price_cents; state.remaining = s.remaining; state.open = s.sales_open; state.closedMsg = s.sales_message;
   $$('.maxT').forEach(e => { e.textContent = s.max_tickets; });
   $$('[data-unit]').forEach(e => { e.textContent = money(s.unit_price_cents); });
-  $$('.maxPriceT').forEach(e => { e.textContent = money(s.unit_price_cents * s.max_tickets); });
-  $('maxPrice').textContent = money(s.unit_price_cents * s.max_tickets);
+  state.maxCents = Math.round(s.max_price * 100); state.cap = s.price_cap > 0 && s.price_cap < s.max_tickets ? s.price_cap : 0;
+  $$('.maxPriceT').forEach(e => { e.textContent = money(state.maxCents); });
+  $('maxPrice').textContent = money(state.maxCents);
+  capSetup();
   $$('[data-ex]').forEach(e => { e.textContent = money(18 * s.unit_price_cents); });
   for (const id of ['remaining', 'remaining2']) tweenNumber($(id), s.remaining);
   $('mbRemaining').textContent = s.remaining;
@@ -692,6 +708,9 @@ const referral = (() => {
     box.querySelector('[data-sb-link]').value = a.link;
     const text = `${(c && c.share_text) || 'Spin the dreidel and win a year of date nights:'} ${a.link}`;
     box.querySelector('[data-sb-wa]').href = 'https://wa.me/?text=' + encodeURIComponent(text);
+    let fr = box.querySelector('.sb-free');
+    if (!fr) { fr = document.createElement('p'); fr.className = 'sb-free'; box.insertBefore(fr, box.querySelector('.sb-link')); }
+    fr.hidden = !a.free_progress; fr.textContent = a.free_progress ? '🎟️ ' + a.free_progress : '';
     if (a.earned) box.querySelector('.sb-progress').innerHTML = `<strong>${a.sold}</strong> tickets counted. <b>You’ve earned it!</b> We’ll be in touch.`;
   }
   document.addEventListener('click', async (e) => {
@@ -707,7 +726,8 @@ const referral = (() => {
   async function init(camp) {
     const on = !!camp.referral_enabled;
     $('earn').hidden = !on;
-    if (camp.referral_reward) $$('[data-earn-lede]').forEach(e => { e.innerHTML = `Share your personal link. Reach <b>${esc(String(camp.referral_threshold))}</b> tickets (your own tickets count too) and we’ll thank you with <b>${esc(camp.referral_reward)}</b>.`; });
+    if (+camp.referral_free_every > 0) $$('[data-earn-lede]').forEach(e => { e.innerHTML = `🎟️ <b>For every ${+camp.referral_free_every} tickets bought through your link, you get a FREE entry!</b> It’s added automatically and emailed to you.`; });
+    else if (camp.referral_reward) $$('[data-earn-lede]').forEach(e => { e.innerHTML = `Share your personal link. Reach <b>${esc(String(camp.referral_threshold))}</b> tickets (your own tickets count too) and we’ll thank you with <b>${esc(camp.referral_reward)}</b>.`; });
     $$('[data-earn-terms]').forEach(e => { e.textContent = camp.referral_terms || ''; });
     if (!on) return;
     if (code && !incoming) {
@@ -918,6 +938,10 @@ function reveal(d) {
     rb.hidden = false;
     rb.innerHTML = `🔥 <b>50% off!</b> You landed on <b>#${d.number}</b> and paid just <b>${d.amount_display}</b> instead of ${d.full_number_amount}.`;
   }
+  if (d.capped && d.package === 'spin' && !d.blitz && !d.dreidel) {
+    rb.hidden = false;
+    rb.innerHTML = `🎉 <b>You hit the max!</b> You landed on <b>#${d.number}</b>, but you pay just <b>${d.amount_display}</b> instead of ${money(d.number * state.unit)}.`;
+  }
   if (d.dreidel) {
     if (DP.prize) { dpSave(Object.assign({}, DP.prize, { used: true })); dpRender(); }
     rb.hidden = false;
@@ -956,7 +980,7 @@ function showHalfOffer(o) {
   if (!o) return;
   $('rHalf').dataset.token = o.token; $('rHalf').dataset.card = o.card || '';
   $('rhCard').hidden = !o.card;
-  if (o.card) $('rhCard').innerHTML = `One tap, no card needed: we charge your <b>${esc(o.card)}</b> half the number you land on (up to ${money(Math.floor(state.unit * state.max / 2))}).`;
+  if (o.card) $('rhCard').innerHTML = `One tap, no card needed: we charge your <b>${esc(o.card)}</b> half the number you land on (up to ${money(Math.floor(maxCents() / 2))}).`;
   // pops up once they've had a moment to enjoy their number
   setTimeout(() => {
     if ($('reveal').hidden || $('rHalf').dataset.token !== o.token) return;

@@ -31,6 +31,8 @@ def no_promo(monkeypatch):
     monkeypatch.setattr(core, 'DREIDEL_STOP', False)
     monkeypatch.setattr(core, 'GUESS_STOP', False)
     monkeypatch.setattr(core, 'GUESS_ENDED', '')
+    monkeypatch.setattr(core, 'CAP_LAUNCH', False)
+    monkeypatch.setattr(core, 'REFERRAL_SINCE', '')
 
 
 @pytest.fixture
@@ -1365,3 +1367,62 @@ def test_guess_stop_switches_it_off_and_keeps_old_calls(client, admin, make, tmp
     assert make(tmp_path / 'r.sqlite').test_client().get('/api/status').json['guess_active'] is True  # runs once only
     w = a2.get('/api/admin/guess-winners').json
     assert [x['number'] for x in w['winners']] == [200]
+
+
+def test_price_cap_charges_at_most_the_cap(client, admin, monkeypatch):
+    admin.put('/api/admin/campaign', json={'price_cap': 180}, headers=ADMIN)
+    s = client.get('/api/status').json
+    assert s['max_price'] == 180 and s['price_cap'] == 180 and s['max_gross'] == sum(range(1, 181)) + 180 * 180
+    rules = json.dumps(client.get('/api/legal').json)
+    assert 'any entry number above 180 donates $180' in rules and 'Fixed-price option' not in rules
+    monkeypatch.setattr(appmod.secrets, 'choice', lambda seq: 300 if 300 in seq else seq[0])
+    d = spin(client, email='hi@example.com').json
+    assert d['number'] == 300 and d['amount'] == 180 and d['capped'] is True and d['blitz'] is False
+    assert d['full_number_amount'] == '$180'
+    monkeypatch.setattr(appmod.secrets, 'choice', lambda seq: 90 if 90 in seq else seq[0])
+    d = spin(client, email='lo@example.com').json
+    assert d['amount'] == 90 and d['capped'] is False
+
+
+def test_price_cap_halves_the_capped_amount(client, admin, monkeypatch):
+    admin.put('/api/admin/campaign', json={'price_cap': 180, 'half_start': '2026-01-01T00:00'}, headers=ADMIN)
+    monkeypatch.setattr(appmod.secrets, 'choice', lambda seq: 350 if 350 in seq else seq[0])
+    d = spin(client, email='h@example.com').json
+    assert d['amount'] == 180 and d['half_offer']
+    monkeypatch.setattr(appmod.secrets, 'choice', lambda seq: 340 if 340 in seq else seq[0])
+    d2 = spin(client, email='h@example.com', package='half', half_offer=d['half_offer']['token']).json
+    assert d2['number'] == 340 and d2['amount'] == 90 and d2['full_number_amount'] == '$180', d2
+
+
+def test_referral_free_entry_every_two_tickets(client, admin):
+    admin.put('/api/admin/campaign', json={'referral_free_every': 2}, headers=ADMIN)
+    code = client.post('/api/ambassadors', json={'name': 'Sarah Cohen', 'email': 'sarah@example.com'}).json['code']
+    assert 'For every 2 paid online entries' in json.dumps(client.get('/api/legal').json)
+    spin(client, email='sarah@example.com', ref=code)  # her own ticket doesn't count
+    spin(client, email='a@example.com', ref=code)
+    free = lambda: [e for e in admin.get('/api/admin').json['entries'] if e['package'] == 'referral']
+    assert free() == []
+    assert '1 more ticket' in client.get(f'/api/ambassadors/{code}').json['free_progress']
+    spin(client, email='b@example.com', ref=code)
+    f = free()
+    assert len(f) == 1 and f[0]['email'] == 'sarah@example.com' and f[0]['status'] == 'free'
+    spin(client, email='c@example.com', ref=code)
+    assert len(free()) == 1
+    spin(client, email='d@example.com', ref=code)
+    assert len(free()) == 2
+    assert "earned 2 free entries" in client.get(f'/api/ambassadors/{code}').json['free_progress']
+    mails = admin.get('/api/admin/emails').json['emails']
+    assert any('sarah@example.com' == m.get('to') or 'sarah' in json.dumps(m) for m in mails)
+
+
+def test_cap_launch_switches_on_once(client, admin, make, tmp_path, monkeypatch):
+    spin(client, email='x@example.com')
+    monkeypatch.setattr(core, 'CAP_LAUNCH', True)
+    c2 = make(tmp_path / 'r.sqlite').test_client()
+    camp = c2.get('/api/campaign').json['campaign']
+    assert camp['price_cap'] == 180 and camp['magen_fee'] == 0 and camp['referral_free_every'] == 2
+    assert 'entries made before' in json.dumps(c2.get('/api/legal').json)
+    a2 = make(tmp_path / 'r.sqlite').test_client()
+    a2.post('/api/admin/login', json={'username': 'admin', 'password': 'local-demo-only'})
+    a2.put('/api/admin/campaign', json={'price_cap': 0}, headers=ADMIN)
+    assert make(tmp_path / 'r.sqlite').test_client().get('/api/campaign').json['campaign']['price_cap'] == 0  # runs once only

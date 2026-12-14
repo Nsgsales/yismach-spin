@@ -88,6 +88,8 @@ DEFAULT_CAMPAIGN = {
     "promo_start": "2026-12-01T09:30", "promo_end": "2026-12-02T10:00", "promo_buy": 2,  # buy N paid, get 1 free
     "guess_enabled": False,  # "Call your number": a free guess with every online spin (gift-card prizes)
     "guess_range_prize": "$25 Gourmet Glatt gift card", "guess_exact_prize": "$250 Gourmet Glatt gift card",
+    "price_cap": 0,  # the most any spin costs, in dollars: numbers above it pay the cap (0 = off)
+    "referral_free_every": 0,  # every N tickets bought through someone's link earns them a free entry (0 = off)
     "magen_fee": 54, "magen_cap": 150,  # Magen spin: pay $54 up front, your number never costs more than $150 (0 = off)
     # Half-price second spin: right after a full-price spin, a 90-second offer to spin again and pay half the number.
     # New York time; a blank end keeps it running until it is turned off.
@@ -133,7 +135,7 @@ DEFAULT_CAMPAIGN = {
 
 PUBLIC_CAMPAIGN_KEYS = ["org_name", "presents", "title", "subtitle", "headline", "intro", "tagline", "prize_title",
                         "prize_description", "dining_each", "prize_items", "progress_min", "prize_image", "reveal_image", "reveal_caption", "hero_images", "hero_source", "referral_enabled", "referral_threshold", "referral_reward", "referral_terms", "music_source", "music_autostart", "music_youtube", "music_title", "music_url", "restaurants", "transport", "winners", "drawing_date",
-                        "start_at", "end_at", "promo_start", "promo_end", "promo_buy", "guess_enabled", "guess_range_prize", "guess_exact_prize", "magen_fee", "magen_cap", "half_start", "half_end", "blitz_start", "blitz_end", "dreidel_start", "dreidel_end", "prizes_confirmed", "share_text",
+                        "start_at", "end_at", "promo_start", "promo_end", "promo_buy", "guess_enabled", "guess_range_prize", "guess_exact_prize", "price_cap", "referral_free_every", "magen_fee", "magen_cap", "half_start", "half_end", "blitz_start", "blitz_end", "dreidel_start", "dreidel_end", "prizes_confirmed", "share_text",
                         "org_legal_name", "org_nonprofit_status", "org_ein", "org_address", "org_email", "org_phone",
                         "campaign_purpose", "campaign_number", "rules_version", "free_entry_enabled", "min_age",
                         "eligible_regions", "entries_per_person", "mailin_per_person", "prize_arv", "winner_info", "drawing_method"]
@@ -153,6 +155,12 @@ def now_iso():
 
 def money(cents):
     return f"${cents / 100:,.2f}".replace('.00', '')
+
+
+def capped(campaign, n):
+    """The number a spin is priced at: the drawn number, or the price cap when the number is above it."""
+    cap = int(campaign.get('price_cap') or 0)
+    return min(n, cap) if cap > 0 else n
 
 
 def max_gross_cents(n, unit_cents):
@@ -312,6 +320,17 @@ def init_db(path):
         if ge:
             global GUESS_ENDED
             GUESS_ENDED = ge[0]
+        if CAP_LAUNCH and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='cap_20261214_on'").fetchone():
+            row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
+            camp = json.loads(row[0]) if row else {}
+            camp.update(price_cap=180, magen_fee=0, referral_free_every=2)  # approved 2026-12-14: max $180 a spin, Shield off, free entry per 2 referred tickets
+            c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
+            c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('referral_free_since',?)", (datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),))
+            c.execute("INSERT INTO settings(key,value) VALUES('cap_20261214_on','1')")
+        rs = c.execute("SELECT value FROM settings WHERE key='referral_free_since'").fetchone()
+        if rs:
+            global REFERRAL_SINCE
+            REFERRAL_SINCE = rs[0]
         if HALF_GO_LIVE and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='half_20261202_on'").fetchone():
             row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
             camp = json.loads(row[0]) if row else {}
@@ -473,7 +492,8 @@ def summary(c):
     if PAYMENT_MODE == 'live' and test_entries and is_open:
         is_open, reason = False, 'Entries open soon.'  # test entries must be cleared before real donations are taken
     return dict(test_entries=test_entries, max_tickets=m, sold=sold, free_entries=free, remaining=remaining, unit_price_cents=unit,
-                min_price=unit / 100, max_price=unit * m / 100, max_gross=max_gross_cents(m, unit) / 100,
+                min_price=unit / 100, max_price=unit * capped(campaign, m) / 100, price_cap=int(campaign.get('price_cap') or 0),
+                max_gross=sum(capped(campaign, i) for i in range(1, m + 1)) * unit / 100,
                 payment_mode=PAYMENT_MODE, sales_open=is_open, sales_message=reason)
 
 
@@ -538,7 +558,7 @@ def org_display(campaign):
 
 def auth_text(campaign, info):
     vals = _Safe(org=org_display(campaign), min=money(info['unit_price_cents']),
-                 max=money(info['unit_price_cents'] * info['max_tickets']))
+                 max=money(round(info['max_price'] * 100)))
     return campaign['auth_language'].format_map(vals)
 
 
@@ -759,8 +779,12 @@ def share_block(campaign, link):
     reward = (campaign.get('referral_reward') or '').strip()
     contest = (f" Reach {int(campaign.get('referral_threshold') or 10)} tickets (your own tickets count too) and you earn {reward}." if reward else '')
     wa = 'https://wa.me/?text=' + urllib.parse.quote(f"{campaign.get('share_text') or 'Spin the dreidel and win:'} {link}")
+    every = int(campaign.get('referral_free_every') or 0)
     lead = ('Share it with friends and family on WhatsApp or social media. Every entry made through your link is credited to you '
             'in our ambassador challenge.' + contest)
+    if every > 0:
+        lead = (f"Share it with friends and family on WhatsApp or social media. For every {every} tickets bought through your link, "
+                f"you get a FREE entry, automatically!" + contest)
     text = f"Share your personal link\n{lead}\n{link}\nShare on WhatsApp: {wa}"
     h = f'''<div style="border-top:1px solid #6b5426;margin-top:24px;padding-top:20px">
 <p style="margin:0 0 6px;font-size:11px;letter-spacing:3px;color:#d4a64a;text-transform:uppercase">Share your personal link</p>
@@ -777,6 +801,8 @@ def render_email(campaign, entry, link=None, group=None, max_tickets=None):
         amount = 'Free entry: Chanukah dreidel prize'
     if entry['status'] == 'free' and 'package' in entry.keys() and entry['package'] == BONUS_PACKAGE:
         amount = f'Free bonus entry ({promo_label(campaign)})'
+    if entry['status'] == 'free' and 'package' in entry.keys() and entry['package'] == REFERRAL_PACKAGE:
+        amount = 'Free entry: thank you for sharing your link!'
     pkg = entry['package'] if 'package' in entry.keys() else 'spin'
     if (pkg in PACKAGES or pkg in OFFLINE_PACKAGES or pkg in (HALF_PACKAGE, MAGEN_PACKAGE)) and entry['status'] != 'free':
         amount += f" ({PACKAGE_LABELS[pkg]})"
@@ -1163,6 +1189,8 @@ def staff_notice(c, entry, campaign):
         return None
     free = entry['status'] == 'free'
     amount = 'Free mail-in entry' if free else money(entry['amount_cents'])
+    if free and 'package' in entry.keys() and entry['package'] == REFERRAL_PACKAGE:
+        amount = 'Free entry: referral reward'
     paid_n, raised = c.execute("SELECT COUNT(*), COALESCE(SUM(amount_cents),0) FROM entries WHERE status='paid'").fetchone()
     free_n = c.execute("SELECT COUNT(*) FROM entries WHERE status='free'").fetchone()[0]
     left = get_max_tickets(c) - len(active_numbers(c))
@@ -1199,6 +1227,9 @@ def ambassador_notice(c, amb, entries, campaign):
                     else f"You're now at {sold} of {goal} tickets. Just {goal - sold} more to earn {reward}!")
     else:
         progress = f"You've now brought in {sold} ticket{'s' if sold != 1 else ''}."
+    rp = referral_progress(c, campaign, amb)
+    if rp:
+        progress += ' ' + rp
     subject = f"🎉 {buyer} just entered through your link!"
     text = (f"Hi {first},\n\nGreat news: {buyer} just bought {what} in {campaign['title']} through your personal link. "
             f"You might want to send them a quick thank-you!\n\n{progress}\n\nKeep sharing your link:\n"
@@ -1463,6 +1494,7 @@ EMAIL_RE = re.compile(r'[^\s@]+@[^\s@]+\.[^\s@]+')
 # Fixed-price options next to the spin. (entries, total price in cents); the spin itself is 'spin'.
 PACKAGES = {'chai': (1, 18000)}
 BONUS_PACKAGE = 'bonus'  # free entry earned with "buy 2 get 1 free"
+REFERRAL_PACKAGE = 'referral'  # free entry earned for tickets bought through your link
 DREIDEL_PACKAGE = 'dreidel'  # free entry won on the Chanukah dreidel (gimel, or shin with a paid spin)
 
 # Chanukah dreidel: letter -> (chance in %, kind, value, name, prize text). Chances add up to 100.
@@ -1536,7 +1568,7 @@ HALF_PACKAGE = 'half'  # half-price spin offered right after a full-price spin
 HALF_OFFER_SECONDS = 90  # what the donor sees
 HALF_GRACE_SECONDS = 30  # slow connections
 HALF_CHECKOUT_SECONDS = 15 * 60  # time to finish the card form once they said yes
-PACKAGE_LABELS = {'magen': 'Maccabee Shield', 'dreidel': 'Chanukah dreidel prize', 'half': 'Half price (50% off)', 'spin': 'Spin', 'chai': 'Fixed price $180', 'check': 'Check', 'cash': 'Cash'}
+PACKAGE_LABELS = {'referral': 'Referral reward', 'magen': 'Maccabee Shield', 'dreidel': 'Chanukah dreidel prize', 'half': 'Half price (50% off)', 'spin': 'Spin', 'chai': 'Fixed price $180', 'check': 'Check', 'cash': 'Cash'}
 OFFLINE_PACKAGES = ('check', 'cash')  # paid in person; recorded by staff, never charged or refunded through Stripe
 
 
@@ -1548,6 +1580,50 @@ def package_of(value):
 DREIDEL_STOP = True  # one-time: end the Chanukah dreidel on the live database when "Call your number" launches
 GUESS_LAUNCH = True  # one-time switch-on of "Call your number" on the live database (init_db)
 GUESS_RANGES = 6
+CAP_LAUNCH = True  # one-time: $180 price cap + referral free entries switched on, Maccabee Shield off, on the live database (init_db)
+
+
+def referral_free_since(c):
+    r = c.execute("SELECT value FROM settings WHERE key='referral_free_since'").fetchone()
+    return r[0] if r else ''
+
+
+REFERRAL_SINCE = ''  # loaded by init_db for the rules text
+
+
+def referral_since_text():
+    try:
+        return datetime.strptime(REFERRAL_SINCE, '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc).astimezone(TZ).strftime('%B %-d, %Y at %-I:%M %p')
+    except ValueError:
+        return 'this offer started'
+
+
+def referral_sales(c, amb):
+    """Paid tickets other people bought through this link since referral free entries started."""
+    return c.execute("""SELECT COUNT(*) FROM entries WHERE status='paid' AND ref_code=? AND lower(email)!=lower(?) AND created>=?""",
+                     (amb['code'], amb['email'], referral_free_since(c))).fetchone()[0]
+
+
+def referral_given(c, amb):
+    return c.execute("SELECT COUNT(*) FROM entries WHERE package=? AND lower(email)=lower(?)", (REFERRAL_PACKAGE, amb['email'])).fetchone()[0]
+
+
+def referral_owed(c, campaign, amb):
+    every = int(campaign.get('referral_free_every') or 0)
+    if not amb or every <= 0 or not campaign.get('referral_enabled'):
+        return 0
+    return max(referral_sales(c, amb) // every - referral_given(c, amb), 0)
+
+
+def referral_progress(c, campaign, amb):
+    """One sentence for the link owner: how close they are to their next free entry, or ''."""
+    every = int(campaign.get('referral_free_every') or 0)
+    if not amb or every <= 0 or not campaign.get('referral_enabled'):
+        return ''
+    left = every - referral_sales(c, amb) % every
+    got = referral_given(c, amb)
+    head = f"You've earned {got} free entr{'y' if got == 1 else 'ies'} so far. " if got else ''
+    return head + f"{left} more ticket{'s' if left != 1 else ''} through your link and you get {'another' if got else 'a'} free entry!"
 GUESS_STOP = True  # one-time: switch "Call your number" off on the live database (init_db)
 GUESS_ENDED = ''  # date it was switched off; the rules keep honoring calls made before then
 
@@ -1653,7 +1729,7 @@ def half_amount(number, unit):
 
 def half_auth_text(campaign, info):
     return (f"I authorize {org_display(campaign)} to charge my payment method half of the randomly assigned donation amount "
-            f"(rounded down to the dollar), between $1 and {money(info['unit_price_cents'] * info['max_tickets'] // 2)}.")
+            f"(rounded down to the dollar), between $1 and {money(round(info['max_price'] * 100) // 2)}.")
 
 
 def new_half_offer(c, entry, saved=None):
@@ -1737,7 +1813,7 @@ def validate_campaign(data, current):
     for k in ('referral_reward', 'referral_terms'):
         if k in data:
             out[k] = str(data[k] or '').strip()[:600]
-    for k, lo, hi in (('min_age', 13, 99), ('entries_per_person', 0, 1000), ('promo_buy', 1, 10), ('magen_fee', 0, 360), ('magen_cap', 1, 360), ('mailin_per_person', 0, 1000), ('claim_days', 1, 365), ('referral_threshold', 1, 360), ('progress_min', 0, 5000)):
+    for k, lo, hi in (('min_age', 13, 99), ('entries_per_person', 0, 1000), ('promo_buy', 1, 10), ('magen_fee', 0, 360), ('magen_cap', 1, 360), ('price_cap', 0, 100000), ('referral_free_every', 0, 50), ('mailin_per_person', 0, 1000), ('claim_days', 1, 365), ('referral_threshold', 1, 360), ('progress_min', 0, 5000)):
         if k in data:
             try:
                 v = int(data[k])

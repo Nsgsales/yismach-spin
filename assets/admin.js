@@ -236,6 +236,8 @@
         <label class="check" style="margin-top:6px"><input type="checkbox" data-k="guess_enabled"> “Call your number”: free guess with every spin (pick a range, or an exact number)</label>
         <label>Call your number: range prize<input data-k="guess_range_prize" maxlength="120"></label>
         <label>Call your number: exact-number prize<input data-k="guess_exact_prize" maxlength="120"></label>
+        <label>Price cap: the most any spin costs ($)<input type="number" min="0" max="100000" data-k="price_cap"><p class="help">Numbers above this pay this amount. 0 turns it off. At $180 or less, the fixed $180 option is hidden.</p></label>
+        <label>Free entry for every N tickets sold through someone's link<input type="number" min="0" max="50" data-k="referral_free_every"><p class="help">The link owner gets a free entry automatically, by email. Only counts other people's tickets. 0 turns it off.</p></label>
         <label>Maccabee Shield: up-front amount ($)<input type="number" min="0" max="360" data-k="magen_fee"><p class="help">Checkout option: pay this up front and the number never costs more than the cap below. 0 turns it off.</p></label>
         <label>Maccabee Shield: cap on the number ($)<input type="number" min="1" max="360" data-k="magen_cap"></label>
         <label>Chanukah dreidel: starts<input type="datetime-local" data-k="dreidel_start"><p class="help">Everyone can spin a free dreidel once (per email) for a prize: Gimel buy 1 get 1 free, Hei 50% off, Shin 30% off, Nun 20% off. Clear both to turn it off.</p></label>
@@ -333,7 +335,7 @@
     body.prize_image = imgVal('prize_image'); body.reveal_image = imgVal('reveal_image'); body.hero_images = [0,1,2,3,4,5,6,7].map(i => imgVal(`hs:${i}`)).filter(Boolean); body.prize_items = $('prizeItemsF').value.split('\n'); transport.logo = imgVal('t:logo'); transport.image = imgVal('t:image');
     body.transport = transport; body.restaurants = S.rest; body.music_url = S.musicUrl || ''; body.winners = parseInt(body.winners, 10) || 1;
     body.unit_price_cents = Math.round(parseFloat($('unitPrice').value) * 100);
-    for (const k of ['min_age', 'entries_per_person', 'mailin_per_person', 'promo_buy', 'magen_fee', 'magen_cap', 'claim_days', 'referral_threshold', 'progress_min']) { body[k] = parseInt(body[k], 10); if (Number.isNaN(body[k])) delete body[k]; }
+    for (const k of ['min_age', 'entries_per_person', 'mailin_per_person', 'promo_buy', 'price_cap', 'referral_free_every', 'magen_fee', 'magen_cap', 'claim_days', 'referral_threshold', 'progress_min']) { body[k] = parseInt(body[k], 10); if (Number.isNaN(body[k])) delete body[k]; }
     try {
       const newMax = parseInt($('maxTickets').value, 10);
       if (newMax !== S.maxLoaded) await api('/api/admin/settings', { method: 'POST', body: { max_tickets: newMax } });

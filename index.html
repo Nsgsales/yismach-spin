@@ -71,9 +71,10 @@
       <div class="hero-actions">
         <button class="promo promo-big" type="button" data-promo data-open-checkout hidden><span class="pb-gift" id="pbGift" aria-hidden="true">🎁</span><span><b class="pb-h" id="pbH">Buy 2, get 1 FREE</b><span class="pb-s"><span id="pbS">24 hours only</span><span id="pbLeft"> · ends in <b data-promo-left>24h</b></span></span></span></button>
         <button class="promo promo-big dreidel-big" type="button" id="dreidelBtn" hidden><span class="pb-gift" aria-hidden="true">🕎</span><span><b class="pb-h" id="dbH">Chanukah gift: spin the dreidel FREE</b><span class="pb-s" id="dbS">A free spin every day · win buy 1, get 1 FREE</span></span></button>
+        <button class="promo promo-big cap-big" type="button" id="capBtn" data-open-checkout hidden><span class="pb-gift" aria-hidden="true">💥</span><span><b class="pb-h" id="capH">The most you pay is $180!</b><span class="pb-s" id="capS">No matter what you spin</span></span></button>
         <button class="promo promo-big guess-big" type="button" id="guessBtn" data-open-checkout hidden><span class="pb-gift" aria-hidden="true">🎯</span><span><b class="pb-h">New: Call your number!</b><span class="pb-s" id="gbS">Guess where you land · win a Gourmet Glatt gift card</span></span></button>
         <button class="cta" id="cta" type="button" data-open-checkout><span>Spin the Dreidel</span></button>
-        <p class="avail"><strong id="remaining">—</strong> of <span class="maxT">360</span> entries left<br><span>Enter for as little as <b data-unit>$1</b>, or choose a fixed price of <b>$180</b></span></p>
+        <p class="avail"><strong id="remaining">—</strong> of <span class="maxT">360</span> entries left<br><span>Enter for as little as <b data-unit>$1</b><span class="fixed-copy">, or choose a fixed price of <b>$180</b></span></span></p>
         <div class="claimed" id="claimed" hidden><div class="cl-bar"><i id="clBar"></i></div><p><b id="clN">0</b> of <span class="maxT">360</span> entries claimed</p></div>
       </div>
     </div>
@@ -134,7 +135,7 @@
       <h2 class="ov-title">Spin. Reveal. <em>Win the year.</em></h2>
       <ol class="ov-steps">
         <li><span>01</span><p>Only <b class="maxT">360</b> exclusive numbered entries.</p></li>
-        <li><span>02</span><p>Spin the dreidel to reveal your randomly assigned donation amount, ranging from <b data-unit>$1</b> to <b class="maxPriceT">$360</b>. Prefer a set amount? Choose the fixed price of <b>$180</b>.</p></li>
+        <li><span>02</span><p>Spin the dreidel to reveal your randomly assigned donation amount, ranging from <b data-unit>$1</b> to <b class="maxPriceT">$360</b>.<span class="fixed-copy"> Prefer a set amount? Choose the fixed price of <b>$180</b>.</span></p></li>
         <li><span>03</span><p>One lucky winner takes home the entire luxury dining experience.</p></li>
       </ol>
       <div class="ov-cta"><button class="cta" type="button" data-open-checkout><span>Spin the Dreidel</span></button><p>Donate as little as <b data-unit>$1</b>, or a fixed <b>$180</b> · As a thank-you, you are entered into the drawing</p></div>
@@ -155,7 +156,7 @@
     </ol>
     <div class="facts">
       <div><strong class="maxT">360</strong><span>numbered entries</span></div>
-      <div><strong><span data-unit>$1</span>–<span id="maxPrice">$360</span></strong><span>donation per entry<br>or $180 fixed</span></div>
+      <div><strong><span data-unit>$1</span>–<span id="maxPrice">$360</span></strong><span>donation per entry<span class="fixed-copy"><br>or $180 fixed</span></span></div>
       <div><strong id="remaining2">—</strong><span>still available</span></div>
       <div><strong>1</strong><span>grand prize winner</span></div>
     </div>
@@ -215,7 +216,7 @@
       <label class="field"><span>Email</span><input id="email" type="email" autocomplete="email" inputmode="email" maxlength="254" required></label>
       <label class="field"><span>Phone</span><input id="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="32" required></label>
       <fieldset class="pkgs" id="pkgs"><legend>Choose your entry</legend>
-        <label class="pkg"><input type="radio" name="pkg" value="spin" checked><span><b>Spin the dreidel</b><em>Your number is your donation: <span data-unit>$1</span> – <span class="maxPriceT">$360</span></em></span></label>
+        <label class="pkg"><input type="radio" name="pkg" value="spin" checked><span><b>Spin the dreidel</b><em>Your number is your donation: <span data-unit>$1</span> – <span class="maxPriceT">$360</span><span id="spinCapNote" hidden></span></em></span></label>
         <label class="pkg" id="magenPkg" hidden><input type="radio" name="pkg" value="magen"><span><b>🛡️ Maccabee Shield · <span id="magenFee">$54</span> up front</b><em>Your number never costs more than <span id="magenCap">$150</span>. Land on 300? You pay <span id="magenEx">$204</span>, not $300.</em></span></label>
         <label class="pkg"><input type="radio" name="pkg" value="chai"><span><b>Fixed price · $180</b><em>1 entry at a flat price</em></span></label>
       </fieldset>
@@ -233,7 +234,7 @@
     <div class="step" id="step2" hidden>
       <p class="kicker">Step 2 of 2</p>
       <h2>Authorize your donation</h2>
-      <p class="auth-lede" id="authLede">Your card is authorized for up to <b class="maxPriceT">$360</b> before you spin. You are charged only the number the dreidel lands on.</p>
+      <p class="auth-lede" id="authLede">Your card is authorized for up to <b class="maxPriceT">$360</b> before you spin. You are charged only the number the dreidel lands on<span class="capLede"></span>.</p>
       <div class="authbox" id="authBox">
         <div><span>Possible donation</span><strong><span data-unit>$1</span> – <span class="maxPriceT">$360</span></strong></div>
         <div><span>You’re charged</span><strong>Your number only</strong></div>
