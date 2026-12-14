@@ -174,6 +174,10 @@
       <div class="card" id="sumCard"><h3>Tell sharers who entered through their link</h3>
         <p class="muted small" style="margin-top:0">New sales through a link now email the link owner right away. This sends a one-time catch-up email to everyone who already had sales through their link, listing each buyer’s name and amount so they can thank them. Each person gets it once.</p>
         <div class="row"><span class="muted small" id="sumCount"></span><button class="btn primary" id="sumGo">Send catch-up emails</button></div></div>
+      <div class="card" id="unsubCard"><h3>Unsubscribed</h3>
+        <p class="muted small" style="margin-top:0">These people get no announcement emails or texts and are left off the WhatsApp list. Their entry confirmations still go out. People can also unsubscribe themselves from the link at the bottom of every announcement email.</p>
+        <div class="row" style="margin-bottom:8px"><input id="unsubEmail" type="email" placeholder="email@example.com" style="flex:1"><button class="btn sm" id="unsubAdd">Unsubscribe</button></div>
+        <div class="table-wrap" style="max-height:30vh;overflow:auto"><table><tbody id="unsubRows"></tbody></table></div></div>
       <div class="card" id="blastCard"><h3>Email everyone a message</h3>
         <p class="muted small" style="margin-top:0">Goes to everyone who entered. Each email starts with “Hi [first name],” and ends with their personal share link, a WhatsApp button and their progress toward the challenge goal. Each person gets a given message only once, so pressing Send again only finishes anyone who was missed.</p>
         <div class="form">

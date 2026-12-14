@@ -1,4 +1,4 @@
-import csv, hmac, io, json, os, re, secrets, threading, time
+import csv, hmac, html, io, json, os, re, secrets, threading, time
 from collections import defaultdict, deque
 from datetime import timedelta
 from pathlib import Path
@@ -1352,6 +1352,50 @@ def create_app(db_path=None):
 
         threading.Thread(target=run, daemon=True).start()
         return jsonify(ok=True, total=len(people))
+
+    UNSUB_PAGE = '''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Unsubscribe</title><style>body{margin:0;background:#07080c;color:#f4ecdc;font:16px/1.6 Arial,sans-serif;display:grid;place-items:center;min-height:100vh;padding:16px}
+.c{max-width:440px;border:1px solid #6b5426;border-radius:18px;background:#0f1118;padding:28px;text-align:center}h1{font-family:Georgia,serif;color:#f2d084;font-size:24px;margin:0 0 10px}
+button{background:#d4a64a;color:#0f1118;border:0;border-radius:999px;padding:12px 26px;font-weight:bold;font-size:15px;cursor:pointer}</style></head>
+<body><div class="c">%s</div></body></html>'''
+
+    def unsub_ok(e, t):
+        with connect() as c:
+            ok = bool(e) and hmac.compare_digest(core.unsub_token(c, e), t or '')
+            c.commit()
+        return ok
+
+    @app.route('/unsubscribe', methods=['GET', 'POST'])
+    def unsubscribe_page():
+        e = str(request.values.get('e', '')).strip().lower()[:254]
+        t = str(request.values.get('t', ''))[:64]
+        if not unsub_ok(e, t):
+            return UNSUB_PAGE % '<h1>Link not valid</h1><p>Please reply to any of our emails and we&rsquo;ll remove you.</p>', 400
+        if request.method == 'POST':  # a button press, so email link scanners can't unsubscribe anyone by just opening the link
+            with connect() as c:
+                core.unsubscribe(c, e, 'self')
+                c.commit()
+            return UNSUB_PAGE % f'<h1>You&rsquo;re unsubscribed</h1><p>{html.escape(e)} won&rsquo;t get any more announcements from us. Your entries are not affected.</p>'
+        return UNSUB_PAGE % (f'<h1>Unsubscribe?</h1><p>Stop announcement emails and texts to <b>{html.escape(e)}</b>. Your entries stay in the drawing.</p>'
+                             f'<form method="post"><input type="hidden" name="e" value="{html.escape(e)}"><input type="hidden" name="t" value="{html.escape(t)}">'
+                             f'<button type="submit">Unsubscribe</button></form>')
+
+    @app.get('/api/admin/unsubscribed')
+    def admin_unsub_list():
+        with connect() as c:
+            return jsonify(people=[dict(r) for r in c.execute('SELECT email, source, created FROM unsubscribed ORDER BY created DESC')])
+
+    @app.post('/api/admin/unsubscribed')
+    def admin_unsub_add():
+        d = request.get_json(silent=True) or {}
+        with connect() as c:
+            if d.get('remove'):
+                c.execute('DELETE FROM unsubscribed WHERE email=?', (str(d['remove']).strip().lower(),))
+                core.log(c, actor(), 'resubscribed', email=str(d['remove']).strip().lower())
+            elif not core.unsubscribe(c, d.get('email'), actor()):
+                return jsonify(error='Enter a valid email.'), 400
+            c.commit()
+        return admin_unsub_list()
 
     sms_job = {'running': False, 'sent': 0, 'failed': 0, 'total': 0, 'errors': []}
 

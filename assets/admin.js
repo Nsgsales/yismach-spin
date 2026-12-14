@@ -347,7 +347,7 @@
   /* ambassadors (share-and-earn links) */
   const REWARD = { none: '—', earned: 'Reward due', fulfilled: 'Reward given' };
   async function loadAmb() {
-    const d = await api('/api/admin/ambassadors'); S.amb = d; loadShare(); blastPrefill().then(() => blastStatus()); loadSum(); loadPush(); loadGuess(); loadWa();
+    const d = await api('/api/admin/ambassadors'); S.amb = d; loadShare(); blastPrefill().then(() => blastStatus()); loadSum(); loadPush(); loadGuess(); loadWa(); loadUnsub();
     $('ambIntro').textContent = `${d.ambassadors.length} personal links. Counts are paid entries made by other people through each link (a person’s own entries don’t count). Donors get a link automatically after they spin; you can also create one here for a volunteer.${d.reward ? ` Public reward: ${d.reward} at ${d.threshold} entries.` : ' No reward is shown publicly.'}`;
     renderAmb();
   }
@@ -513,6 +513,19 @@
     if (!confirm(`Text this message to ${n || 'everyone'} ${n === '1' ? 'person' : 'people'} from the Yismach Moshe number?`)) return;
     try { const r = await api('/api/admin/sms', { method: 'POST', body: { message: $('waMsg').value, confirm: 'SEND' } }); toast(`Texting ${r.total}…`); smsStatus(); }
     catch (err) { toast(err.message, true); }
+  });
+  function renderUnsub(d) {
+    $('unsubRows').innerHTML = (d.people || []).map(p => `<tr><td>${esc(p.email)}<span class="sub">${esc(p.source === 'self' ? 'unsubscribed themselves' : 'added by admin')} · ${esc((p.created || '').slice(0, 16))}</span></td>
+      <td style="text-align:right"><button class="btn sm" data-resub="${esc(p.email)}">Remove</button></td></tr>`).join('') || '<tr><td class="muted">Nobody yet.</td></tr>';
+  }
+  async function loadUnsub() { try { renderUnsub(await api('/api/admin/unsubscribed')); } catch {} }
+  $('unsubAdd').addEventListener('click', async () => {
+    try { renderUnsub(await api('/api/admin/unsubscribed', { method: 'POST', body: { email: $('unsubEmail').value } })); $('unsubEmail').value = ''; toast('Unsubscribed'); loadWa(); blastStatus(); }
+    catch (err) { toast(err.message, true); }
+  });
+  $('unsubRows').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-resub]'); if (!b || !confirm(`Let ${b.dataset.resub} get announcements again?`)) return;
+    renderUnsub(await api('/api/admin/unsubscribed', { method: 'POST', body: { remove: b.dataset.resub } })); loadWa(); blastStatus();
   });
   const waSave = () => waStore.set('waDone2', JSON.stringify([...waDone]));
   $('waMsg').addEventListener('input', () => { waStore.set('waMsg2', $('waMsg').value); renderWa(); });

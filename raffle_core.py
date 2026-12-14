@@ -199,6 +199,8 @@ SCHEMA = [
         phone TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'self', reward_status TEXT NOT NULL DEFAULT 'none',
         fulfilled_at TEXT, notes TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP)''',
     'CREATE UNIQUE INDEX IF NOT EXISTS ambassadors_email ON ambassadors(lower(email))',
+    '''CREATE TABLE IF NOT EXISTS unsubscribed (
+        email TEXT PRIMARY KEY, source TEXT NOT NULL DEFAULT 'admin', created TEXT DEFAULT CURRENT_TIMESTAMP)''',
     '''CREATE TABLE IF NOT EXISTS texts (
         id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL,
         provider_ref TEXT, error TEXT, blast TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP)''',
@@ -323,6 +325,9 @@ def init_db(path):
         if ge:
             global GUESS_ENDED
             GUESS_ENDED = ge[0]
+        if has_entries and not c.execute("SELECT 1 FROM settings WHERE key='unsub_20261214'").fetchone():
+            c.execute("INSERT OR IGNORE INTO unsubscribed(email,source) VALUES('ibegazed@aol.com','admin')")  # asked to be removed 2026-12-14
+            c.execute("INSERT INTO settings(key,value) VALUES('unsub_20261214','1')")
         if CAP_LAUNCH and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='cap_20261214_on'").fetchone():
             row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
             camp = json.loads(row[0]) if row else {}
@@ -952,10 +957,46 @@ def deliver_email(c, entry, campaign, actor='system'):
 SHARE_SENT_KEY = 'share_links_sent'
 
 
+# ─────────────── unsubscribe: no bulk emails or texts to these people (entry confirmations still go out) ───────────────
+def unsubscribed(c):
+    return {r[0] for r in c.execute('SELECT email FROM unsubscribed')}
+
+
+def unsubscribe(c, email, source='admin'):
+    e = (email or '').strip().lower()
+    if not EMAIL_RE.fullmatch(e):
+        return False
+    c.execute('INSERT OR IGNORE INTO unsubscribed(email,source) VALUES(?,?)', (e, source))
+    log(c, source, 'unsubscribed', email=e)
+    return True
+
+
+def unsub_token(c, email):
+    row = c.execute("SELECT value FROM settings WHERE key='unsub_secret'").fetchone()
+    if not row:
+        c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('unsub_secret',?)", (secrets.token_hex(16),))
+        row = c.execute("SELECT value FROM settings WHERE key='unsub_secret'").fetchone()
+    return hmac.new(row[0].encode(), email.strip().lower().encode(), hashlib.sha256).hexdigest()[:24]
+
+
+def add_unsub(c, email, text, html_body):
+    """Unsubscribe link at the bottom of a bulk email."""
+    if not SITE_URL or not email:
+        return text, html_body
+    url = f"{SITE_URL}/unsubscribe?e={urllib.parse.quote(email.strip().lower())}&t={unsub_token(c, email)}"
+    text = f"{text}\n\nDon't want these emails? Unsubscribe: {url}"
+    foot = (f'<p style="font-family:Arial,sans-serif;font-size:11px;color:#8a8273;margin:18px 0 0">Don&rsquo;t want these emails? '
+            f'<a href="{html.escape(url)}" style="color:#8a8273">Unsubscribe</a></p>')
+    i = html_body.rfind('</div></div>')
+    html_body = html_body[:i] + foot + html_body[i:] if i >= 0 else html_body + foot
+    return text, html_body
+
+
 def share_recipients(c):
     """Everyone with an active entry who hasn't been sent the share-link email yet: [(email, name, phone, [numbers])]."""
     sent = set(json.loads((c.execute('SELECT value FROM settings WHERE key=?', (SHARE_SENT_KEY,)).fetchone() or ['[]'])[0]))
     people = {}
+    sent |= unsubscribed(c)
     for r in c.execute("SELECT email, name, phone, number FROM entries WHERE status IN ('paid','free') ORDER BY id"):
         k = r['email'].strip().lower()
         if k in sent:
@@ -986,6 +1027,7 @@ def send_share_email(c, campaign, email, name, phone, numbers):
 {share_h}
 <p style="font-family:Arial,sans-serif;font-size:13px;color:#a79f8f;margin-top:22px">{html.escape(campaign['org_name'])}</p>
 </div></div>'''
+    text, html_body = add_unsub(c, email, text, html_body)
     status, err, sent_at = smtp_send(email, subject, text, html_body)
     c.execute('INSERT INTO emails(entry_id,to_addr,subject,body_text,body_html,status,error,sent_at) VALUES(?,?,?,?,?,?,?,?)',
               (None, email, subject, text, html_body, status, err, sent_at))
@@ -1001,7 +1043,7 @@ def blast_id(subject, message):
 
 def blast_recipients(c, bid):
     """Everyone with an active entry who hasn't received this announcement: [(email, name, phone)]."""
-    sent = set(json.loads((c.execute('SELECT value FROM settings WHERE key=?', (bid,)).fetchone() or ['[]'])[0]))
+    sent = set(json.loads((c.execute('SELECT value FROM settings WHERE key=?', (bid,)).fetchone() or ['[]'])[0])) | unsubscribed(c)
     people = {}
     rows = list(c.execute("SELECT email, name, phone FROM entries WHERE status IN ('paid','free') AND email!='' ORDER BY id"))
     rows += list(c.execute("SELECT email, name, phone FROM ambassadors WHERE email!='' ORDER BY id"))
@@ -1081,14 +1123,14 @@ def record_text(c, to, body, ok, msg_sid, err, bid):
 
 def contacts(c):
     """Everyone with a phone number (buyers and sharers), one row per number: [{name, phone, email, tickets}]."""
-    out = {}
+    out, unsub = {}, unsubscribed(c)
     rows = list(c.execute("SELECT name, phone, email FROM entries WHERE status IN ('paid','free') AND phone!='' ORDER BY id"))
     rows += list(c.execute("SELECT name, phone, email FROM ambassadors WHERE phone!='' ORDER BY id"))
     for r in rows:
         digits = re.sub(r'\D', '', r['phone'] or '')
         if len(digits) == 10:
             digits = '1' + digits
-        if len(digits) < 11 or digits in out:
+        if len(digits) < 11 or digits in out or (r['email'] or '').strip().lower() in unsub:
             continue
         out[digits] = dict(name=r['name'], phone=r['phone'], wa=digits, email=r['email'])
     site = SITE_URL or 'https://spin.yismachmosheofwoodmere.com'
@@ -1236,6 +1278,7 @@ def send_blast_email(c, campaign, subject, message, email, name, phone, bid=None
 {share_h}
 <p style="font-family:Arial,sans-serif;font-size:13px;color:#a79f8f;margin-top:22px">{html.escape(campaign['org_name'])}</p>
 </div></div>'''
+    text, html_body = add_unsub(c, email, text, html_body)
     status, err, sent_at = smtp_send(email, subject, text, html_body)
     c.execute('INSERT INTO emails(entry_id,to_addr,subject,body_text,body_html,status,error,sent_at) VALUES(?,?,?,?,?,?,?,?)',
               (None, email, subject, text, html_body, status, err, sent_at))
@@ -1334,7 +1377,7 @@ def challenge_reward(campaign):
 def challenge_recipients(c, campaign):
     """Link owners still under the challenge goal who haven't had the push email: [ambassador row]."""
     goal = int(campaign.get('referral_threshold') or 10)
-    sent = set(json.loads((c.execute('SELECT value FROM settings WHERE key=?', (CHALLENGE_PUSH_KEY,)).fetchone() or ['[]'])[0]))
+    sent = set(json.loads((c.execute('SELECT value FROM settings WHERE key=?', (CHALLENGE_PUSH_KEY,)).fetchone() or ['[]'])[0])) | unsubscribed(c)
     out, seen = [], set()
     for a in c.execute("SELECT * FROM ambassadors WHERE email!='' ORDER BY id"):
         k = a['email'].strip().lower()
@@ -1400,6 +1443,7 @@ def send_challenge_email(c, campaign, amb, to=None):
     if to:
         subject = '[TEST] ' + subject
     addr = to or amb['email']
+    text, html_body = add_unsub(c, addr, text, html_body)
     status, err, sent_at = smtp_send(addr, subject, text, html_body)
     c.execute('INSERT INTO emails(entry_id,to_addr,subject,body_text,body_html,status,error,sent_at) VALUES(?,?,?,?,?,?,?,?)',
               (None, addr, subject, text, html_body, status, err, sent_at))
@@ -1425,7 +1469,7 @@ def link_entries(c, amb):
 
 def summary_recipients(c):
     """Link owners with at least one purchase through their link who haven't had the catch-up summary."""
-    sent = set(json.loads((c.execute('SELECT value FROM settings WHERE key=?', (AMB_SUMMARY_KEY,)).fetchone() or ['[]'])[0]))
+    sent = set(json.loads((c.execute('SELECT value FROM settings WHERE key=?', (AMB_SUMMARY_KEY,)).fetchone() or ['[]'])[0])) | unsubscribed(c)
     return [a for a in c.execute('SELECT * FROM ambassadors ORDER BY id') if a['email'].strip().lower() not in sent and link_entries(c, a)]
 
 
@@ -1467,6 +1511,7 @@ def send_ambassador_summary(c, campaign, amb):
 <p style="font-family:Arial,sans-serif;font-size:14px;color:#e6dccb">Keep sharing: <a href="{html.escape(link)}" style="color:#f2d084">{html.escape(link)}</a></p>
 <p style="font-family:Arial,sans-serif;font-size:13px;color:#a79f8f;margin-top:22px">{html.escape(campaign['org_name'])}</p>
 </div></div>'''
+    text, html_body = add_unsub(c, amb['email'], text, html_body)
     status, err, sent_at = smtp_send(amb['email'], subject, text, html_body)
     c.execute('INSERT INTO emails(entry_id,to_addr,subject,body_text,body_html,status,error,sent_at) VALUES(?,?,?,?,?,?,?,?)',
               (None, amb['email'], subject, text, html_body, status, err, sent_at))

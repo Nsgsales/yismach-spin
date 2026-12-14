@@ -1456,3 +1456,38 @@ def test_text_everyone_through_twilio(client, admin, monkeypatch):
     assert d['sent'] == 1 and d['failed'] == 1 and d['pending'] == 1 and '21610' in d['errors'][0]
     bodies = {to: b for to, b in sent}
     assert bodies['+17185550101'].startswith('Hi Avi! Share your link: http') and bodies['+17185550101'].endswith('Reply STOP to opt out.')
+
+
+def test_unsubscribe_stops_bulk_messages(client, admin, tmp_path, monkeypatch):
+    monkeypatch.setattr(core, 'SITE_URL', 'https://spin.example.com')
+    spin(client, email='Stay@example.com', phone='(718) 555-0111')
+    spin(client, email='Leave@example.com', phone='(718) 555-0112')
+    msg = {'subject': 'Hello all', 'message': 'A message for everyone here.'}
+    assert admin.post('/api/admin/blast/preview', json=msg, headers=ADMIN).json['pending'] == 2
+    c = core.connect(str(tmp_path / 'r.sqlite'))
+    core.send_blast_email(c, core.get_campaign(c), 'Hi', 'A message for everyone.', 'leave@example.com', 'Leave Me', '')
+    c.commit()
+    body = c.execute("SELECT body_text FROM emails WHERE subject='Hi'").fetchone()[0]
+    url = body.split('Unsubscribe: ')[1].strip()
+    path = url.replace('https://spin.example.com', '')
+    assert 'Unsubscribe?' in client.get(path).get_data(as_text=True)  # opening the link alone changes nothing
+    assert admin.post('/api/admin/blast/preview', json=msg, headers=ADMIN).json['pending'] == 2
+    assert client.get(path.replace('&t=', '&t=x')).status_code == 400
+    q = dict(x.split('=') for x in path.split('?')[1].split('&'))
+    r = client.post('/unsubscribe', data={'e': 'leave@example.com', 't': q['t']})
+    assert "unsubscribed" in r.get_data(as_text=True)
+    assert admin.post('/api/admin/blast/preview', json=msg, headers=ADMIN).json['pending'] == 1
+    assert [p['email'] for p in admin.get('/api/admin/contacts').json['contacts']] == ['stay@example.com'.capitalize()]
+    assert admin.post('/api/admin/sms/preview', json={'message': 'Hello {first} here'}, headers=ADMIN).json['pending'] == 1
+    d = admin.post('/api/admin/unsubscribed', json={'email': 'STAY@example.com'}, headers=ADMIN).json
+    assert {p['email'] for p in d['people']} == {'leave@example.com', 'stay@example.com'}
+    assert admin.post('/api/admin/blast/preview', json=msg, headers=ADMIN).json['pending'] == 0
+    admin.post('/api/admin/unsubscribed', json={'remove': 'stay@example.com'}, headers=ADMIN)
+    assert admin.post('/api/admin/blast/preview', json=msg, headers=ADMIN).json['pending'] == 1
+
+
+def test_requested_unsubscribe_added_once(client, make, tmp_path):
+    spin(client, email='ibegazed@aol.com')
+    c2 = make(tmp_path / 'r.sqlite').test_client()
+    c = core.connect(str(tmp_path / 'r.sqlite'))
+    assert 'ibegazed@aol.com' in core.unsubscribed(c)
