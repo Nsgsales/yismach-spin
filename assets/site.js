@@ -67,7 +67,7 @@ function applyPkg() {
   }
   if (!f) { for (const id of ['authLede', 'authBox', 'authText']) $(id).innerHTML = spinTexts[id]; fillCapLede(); go.textContent = spinTexts.go; if (p === 'spin' && dpApplies() && DP.prize.kind === 'bogo') go.textContent = 'Spin · get 1 FREE'; return; }
   const what = f.n === 1 ? 'one entry' : `${f.n} entries`;
-  $('authLede').innerHTML = `Your card is charged <b>$${f.total}</b> for ${what}. The dreidel still spins to give you ${f.n === 1 ? 'a random number' : 'two random numbers'}.`;
+  $('authLede').innerHTML = `Your card is charged <b>$${f.total}</b> for ${what}. The wheel still spins to give you ${f.n === 1 ? 'a random number' : 'two random numbers'}.`;
   $('authBox').innerHTML = `<div><span>Your choice</span><strong>${f.label}</strong></div><div><span>You’re charged</span><strong>$${f.total}</strong></div>`;
   $('authText').textContent = `I authorize a charge of $${f.total} for ${what}.`;
   go.textContent = `Pay $${f.total} & spin`;
@@ -274,20 +274,39 @@ async function createDreidel(el) {
     return new THREE.MeshPhysicalMaterial({ map: tex(col, true), roughnessMap: tex(rgh), bumpMap: tex(bmp), bumpScale: 4, metalness: 1, roughness: 1, clearcoat: 0.5, clearcoatRoughness: 0.15, envMapIntensity: 1.35 });
   }
 
-  // tilt group (wobble/precession) → spin group (rotation about its own axis)
+  // tilt/spin groups drive the motion values; the scene is the Rav spinning a gold prize wheel (replaced the dreidel 12-15)
   const tilt = new THREE.Group(), spin = new THREE.Group(); tilt.add(spin); scene.add(tilt);
-  const B = 1.6, CONE_H = 1.15;
-  // BoxGeometry face order: +x, -x, +y, -y, +z, -z.  Face k faces the camera when spin.rotation.y = k·π/2.
-  const body = new THREE.Mesh(new RoundedBoxGeometry(B, B, B, 6, 0.13),
-    [faceMaterial(LETTERS[3]), faceMaterial(LETTERS[1]), gold, gold, faceMaterial(LETTERS[0]), faceMaterial(LETTERS[2])]);
-  body.position.y = CONE_H + B / 2;
-  const cone = new THREE.Mesh(new THREE.ConeGeometry((B / 2) * Math.SQRT2 - 0.06, CONE_H, 4, 1), goldFlat);
-  cone.rotation.set(Math.PI, Math.PI / 4, 0); cone.position.y = CONE_H / 2;
-  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12), gold); tip.position.y = 0.035;
-  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.09, 48), gold); collar.position.y = CONE_H + B + 0.045;
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.92, 48), gold); stem.position.y = CONE_H + B + 0.55;
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.17, 32, 24), gold); knob.position.y = CONE_H + B + 1.01;
-  for (const m of [body, cone, tip, collar, stem, knob]) { m.castShadow = true; spin.add(m); }
+  // Prize wheel: decorative gold and black segments (no numbers, so it never disagrees with the dial below)
+  const WHEEL_R = 1.45, WHEEL_X = -1.05, WHEEL_Y = WHEEL_R + 0.62, SEG = 16;
+  const wheelTex = (() => {
+    const S = 1024, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), m = S / 2, r = S * 0.48;
+    for (let i = 0; i < SEG; i++) {
+      const a0 = i / SEG * Math.PI * 2, a1 = (i + 1) / SEG * Math.PI * 2;
+      g.beginPath(); g.moveTo(m, m); g.arc(m, m, r, a0, a1); g.closePath();
+      if (i % 2) { g.fillStyle = '#111014'; } else { const gr = g.createLinearGradient(0, 0, S, S); gr.addColorStop(0, '#fbe3a4'); gr.addColorStop(0.5, '#d6a04a'); gr.addColorStop(1, '#f4d48c'); g.fillStyle = gr; }
+      g.fill(); g.strokeStyle = 'rgba(255,226,160,.55)'; g.lineWidth = 3; g.stroke();
+      g.save(); g.translate(m, m); g.rotate((a0 + a1) / 2); g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = '700 58px Georgia, serif'; g.fillStyle = i % 2 ? '#f2d084' : '#3a2406'; g.fillText('★', r * 0.74, 0); g.restore();
+    }
+    g.strokeStyle = '#f2d084'; g.lineWidth = 24; g.beginPath(); g.arc(m, m, r, 0, 7); g.stroke();
+    for (let i = 0; i < SEG; i++) { const a = i / SEG * Math.PI * 2; g.fillStyle = '#fff3d0'; g.beginPath(); g.arc(m + Math.cos(a) * r, m + Math.sin(a) * r, 13, 0, 7); g.fill(); }
+    const hub = g.createRadialGradient(m - 24, m - 24, 6, m, m, 120); hub.addColorStop(0, '#fff3cf'); hub.addColorStop(1, '#b8832f');
+    g.fillStyle = hub; g.beginPath(); g.arc(m, m, 112, 0, 7); g.fill();
+    g.font = '700 74px "Cormorant Garamond", Georgia, serif'; g.fillStyle = '#3a2406'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('YM', m, m + 4);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t;
+  })();
+  const wheelSpin = new THREE.Group(); wheelSpin.position.set(WHEEL_X, WHEEL_Y, 0); scene.add(wheelSpin);
+  const wheelDisc = new THREE.Mesh(new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.16, 128),
+    [gold, new THREE.MeshPhysicalMaterial({ map: wheelTex, metalness: 0.5, roughness: 0.35, clearcoat: 0.7, clearcoatRoughness: 0.1, envMapIntensity: 1.2 }), gold]);
+  wheelDisc.rotation.x = Math.PI / 2; wheelDisc.castShadow = true; wheelSpin.add(wheelDisc);
+  const wheelPost = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.18, WHEEL_Y, 32), gold); wheelPost.position.set(WHEEL_X, WHEEL_Y / 2, -0.2); wheelPost.castShadow = true;
+  const wheelFlap = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.36, 4), gold); wheelFlap.rotation.z = Math.PI; wheelFlap.position.set(WHEEL_X, WHEEL_Y + WHEEL_R + 0.13, 0.12);
+  scene.add(wheelPost, wheelFlap);
+  // The Rav (cut out of S. Block's painting) stands beside the wheel and dances
+  const RAV_H = 3.35, RAV_W = RAV_H * 682 / 766;
+  const ravTex = new THREE.TextureLoader().load('/assets/img/rav-cut.webp'); ravTex.colorSpace = THREE.SRGBColorSpace; ravTex.anisotropy = 8;
+  const rav = new THREE.Mesh(new THREE.PlaneGeometry(RAV_W, RAV_H), new THREE.MeshBasicMaterial({ map: ravTex, transparent: true, alphaTest: 0.04, toneMapped: false }));
+  const ravPivot = new THREE.Group(); ravPivot.position.set(1.4, 0.02, 0.85); rav.position.y = RAV_H / 2; ravPivot.add(rav); scene.add(ravPivot);
 
   // illuminated platform
   const plat = new THREE.Group(); scene.add(plat);
@@ -412,6 +431,13 @@ async function createDreidel(el) {
     hover += (tHover - hover) * Math.min(1, dt * 3); wob += (tWob - wob) * Math.min(1, dt * 4);
     prec += precRate * dt; zoom += (tZoom - zoom) * Math.min(1, dt * 1.6); glow = Math.max(0, glow - dt * 0.6);
     spin.rotation.y = angle;
+    wheelSpin.rotation.z = -angle * 0.4;
+    { // the Rav dances: a gentle hop while waiting, a lively one while the wheel spins, arms up when it lands
+      const busy = mode === 'rev' || mode === 'land', beat = t * (busy ? 7 : 3.4), amp = reduced ? 0 : busy ? 0.26 : 0.12;
+      ravPivot.position.y = 0.02 + Math.abs(Math.sin(beat)) * amp + (mode === 'revealed' || mode === 'settle' ? Math.abs(Math.sin(t * 5)) * 0.2 : 0);
+      ravPivot.rotation.z = reduced ? 0 : Math.sin(beat) * (busy ? 0.09 : 0.05);
+      rav.scale.y = 1 - (reduced ? 0 : Math.max(0, -Math.cos(beat * 2)) * 0.03);
+    }
     tilt.position.y = hover + (mode === 'idle' && !reduced ? Math.sin(t * 1.3) * 0.06 : 0);
     tilt.rotation.x = wob * Math.cos(prec); tilt.rotation.z = wob * Math.sin(prec);
     ringMat.color.setRGB(1.6 + glow * 2.4, 1.29 + glow * 1.6, 0.75 + glow * 0.6);
@@ -474,7 +500,7 @@ const counter = (() => {
 })();
 
 let dreidel = null;
-const IDLE_HINT = 'Tap the dreidel to play';
+const IDLE_HINT = 'Tap the wheel to play';
 const dreidelReady = createDreidel($('three')).catch((err) => { console.warn('3D unavailable, using fallback', err); return createFallback(); })
   .then(d => { dreidel = d; setHint(IDLE_HINT); return d; });
 function setHint(text) { const h = $('spinHint'); h.textContent = text; if (gsap && text) gsap.fromTo(h, { opacity: 0, y: 6 }, { opacity: 0.85, y: 0, duration: 0.5 }); }
@@ -525,7 +551,7 @@ function setSlides(list) {
 let promoTimer;
 const PROMO_TEXT = {
   b2g1: { gift: '🎁', h: 'Buy 2, get 1 FREE', s: '24 hours only', k: '24 hours only', hh: 'Buy 2,<br><em>get 1 FREE</em>',
-    p: 'Spin the dreidel twice and we add a <b>3rd entry free</b>, automatically. Three chances to win, for the price of two.',
+    p: 'Spin twice and we add a <b>3rd entry free</b>, automatically. Three chances to win, for the price of two.',
     note: '🎁 <b>24 hours only:</b> buy 2, get a 3rd entry free. It’s added automatically after your 2nd.' },
   bogo: { gift: '🎁', h: 'Buy 1, get 1 FREE', s: 'Today only', k: 'Today only', hh: 'Buy 1,<br><em>get 1 FREE</em>',
     p: 'Spin once and we add a <b>2nd entry free</b>, automatically. Two chances to win, for the price of one.',
@@ -688,7 +714,7 @@ function renderStatus(s) {
   $('claimed').hidden = claimed < Math.max(1, min);
   $('clN').textContent = claimed; $('clBar').style.width = (claimed / s.max_tickets * 100).toFixed(1) + '%';
   $$('[data-open-checkout]').forEach(b => { b.disabled = !s.sales_open || state.busy; });
-  $$('.cta[data-open-checkout] > span').forEach(sp => { sp.textContent = s.sales_open ? (sp.closest('.mobile-bar') ? 'Spin' : 'Spin the Dreidel') : (s.remaining ? 'Entries closed' : 'All entries claimed'); });
+  $$('.cta[data-open-checkout] > span').forEach(sp => { sp.textContent = s.sales_open ? (sp.closest('.mobile-bar') ? 'Spin' : 'Spin the Wheel') : (s.remaining ? 'Entries closed' : 'All entries claimed'); });
   if (!s.sales_open && !state.busy) setHint(s.sales_message);
 }
 function tweenNumber(el, to) {
@@ -711,7 +737,7 @@ const referral = (() => {
     box.querySelector('.sb-bar').hidden = !hasReward;
     box.querySelector('[data-sb-bar]').style.width = Math.min(100, a.sold / a.threshold * 100) + '%';
     box.querySelector('[data-sb-link]').value = a.link;
-    const text = `${(c && c.share_text) || 'Spin the dreidel and win a year of date nights:'} ${a.link}`;
+    const text = `${(c && c.share_text) || 'Spin the wheel and win a year of date nights:'} ${a.link}`;
     box.querySelector('[data-sb-wa]').href = 'https://wa.me/?text=' + encodeURIComponent(text);
     let fr = box.querySelector('.sb-free');
     if (!fr) { fr = document.createElement('p'); fr.className = 'sb-free'; box.insertBefore(fr, box.querySelector('.sb-link')); }
@@ -910,11 +936,9 @@ async function runSpin(payload) {
 
 /* ───────────── reveal ───────────── */
 function reveal(d) {
-  const letter = LETTERS[d.number % 4];
   const shown = (d.numbers && d.numbers.length > 1) ? d.numbers.join(' & ') : String(d.number);
-  counter.hide(); setHint(`Landed on ${letter} · № ${shown}`);
+  counter.hide(); setHint(`Landed on № ${shown}`);
   sound.chime(); celebrate();
-  $('rLetter').textContent = letter;
   const art = (state.campaign || {}).reveal_image, cap = (state.campaign || {}).reveal_caption || '';
   $('rArt').hidden = !art; if (art) { $('rArtImg').src = art; $('rArtCap').textContent = cap; $('rArtCap').hidden = !cap; }
   $('rConf').textContent = d.confirmation; $('rAuth').textContent = d.authorization_id || '—';
@@ -958,7 +982,7 @@ function reveal(d) {
   showHalfOffer(d.half_offer);
   const c = state.campaign || {};
   const myLink = d.my_link ? d.my_link.link : `${location.origin}/`;
-  $('share').href = 'https://wa.me/?text=' + encodeURIComponent(`${c.share_text || 'Spin the dreidel and win a year of date nights:'} ${myLink}`);
+  $('share').href = 'https://wa.me/?text=' + encodeURIComponent(`${c.share_text || 'Spin the wheel and win a year of date nights:'} ${myLink}`);
   referral.showMine(d.my_link);
   const layer = $('reveal'); layer.hidden = false; document.body.style.overflow = 'hidden'; updateBar();
   setTimeout(() => $('again').focus({ preventScroll: true }), 50);

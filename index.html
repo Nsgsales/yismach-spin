@@ -73,7 +73,7 @@
         <button class="promo promo-big dreidel-big" type="button" id="dreidelBtn" hidden><span class="pb-gift" aria-hidden="true">🕎</span><span><b class="pb-h" id="dbH">Chanukah gift: spin the dreidel FREE</b><span class="pb-s" id="dbS">A free spin every day · win buy 1, get 1 FREE</span></span></button>
         <button class="promo promo-big cap-big" type="button" id="capBtn" data-open-checkout hidden><span class="pb-gift" aria-hidden="true">💥</span><span><b class="pb-h" id="capH">The most you pay is $180!</b><span class="pb-s" id="capS">No matter what you spin</span></span></button>
         <button class="promo promo-big guess-big" type="button" id="guessBtn" data-open-checkout hidden><span class="pb-gift" aria-hidden="true">🎯</span><span><b class="pb-h">New: Call your number!</b><span class="pb-s" id="gbS">Guess where you land · win a Gourmet Glatt gift card</span></span></button>
-        <button class="cta" id="cta" type="button" data-open-checkout><span>Spin the Dreidel</span></button>
+        <button class="cta" id="cta" type="button" data-open-checkout><span>Spin the Wheel</span></button>
         <p class="avail"><strong id="remaining">—</strong> of <span class="maxT">360</span> entries left<br><span>Enter for as little as <b data-unit>$1</b><span class="fixed-copy">, or choose a fixed price of <b>$180</b></span></span></p>
         <div class="claimed" id="claimed" hidden><div class="cl-bar"><i id="clBar"></i></div><p><b id="clN">0</b> of <span class="maxT">360</span> entries claimed</p></div>
       </div>
@@ -135,10 +135,10 @@
       <h2 class="ov-title">Spin. Reveal. <em>Win the year.</em></h2>
       <ol class="ov-steps">
         <li><span>01</span><p>Only <b class="maxT">360</b> exclusive numbered entries.</p></li>
-        <li><span>02</span><p>Spin the dreidel to reveal your randomly assigned donation amount, ranging from <b data-unit>$1</b> to <b class="maxPriceT">$360</b>.<span class="fixed-copy"> Prefer a set amount? Choose the fixed price of <b>$180</b>.</span></p></li>
+        <li><span>02</span><p>Spin the wheel to reveal your randomly assigned donation amount, ranging from <b data-unit>$1</b> to <b class="maxPriceT">$360</b>.<span class="fixed-copy"> Prefer a set amount? Choose the fixed price of <b>$180</b>.</span></p></li>
         <li><span>03</span><p>One lucky winner takes home the entire luxury dining experience.</p></li>
       </ol>
-      <div class="ov-cta"><button class="cta" type="button" data-open-checkout><span>Spin the Dreidel</span></button><p>Donate as little as <b data-unit>$1</b>, or a fixed <b>$180</b> · As a thank-you, you are entered into the drawing</p></div>
+      <div class="ov-cta"><button class="cta" type="button" data-open-checkout><span>Spin the Wheel</span></button><p>Donate as little as <b data-unit>$1</b>, or a fixed <b>$180</b> · As a thank-you, you are entered into the drawing</p></div>
       <p class="npn" data-npn><strong>No purchase or donation necessary to enter or win.</strong> Making a contribution will not improve your odds of winning. Eligible free entries and donation-based entries receive equal treatment. Void where prohibited. See <a href="/rules">Official Rules</a> and <a href="/free-entry">Free Entry Instructions</a> for complete details.</p>
       <p class="npn prize-note">Prize: a $300 gift certificate at each of 10 restaurants plus $1,500 in Uber gift cards ($150 for each night out), a total value of approximately $4,500. Participating restaurants may change; any substitute will be of equal or greater value.</p>
     </div>
@@ -150,7 +150,7 @@
       <h2 id="play-h" class="section-title">Your number <em>is your donation.</em></h2>
     </div>
     <ol class="steps">
-      <li><span class="step-n">01</span><h3>Spin the dreidel</h3><p>Our server draws a random, unused number from 1 to <span class="maxT">360</span>.</p></li>
+      <li><span class="step-n">01</span><h3>Spin the wheel</h3><p>Our server draws a random, unused number from 1 to <span class="maxT">360</span>.</p></li>
       <li><span class="step-n">02</span><h3>Donate your number</h3><p>Land on 18, your donation is <span data-ex>$18</span>. Every number is issued only once.</p></li>
       <li><span class="step-n">03</span><h3>One lucky winner</h3><p>One winner takes home the whole year: every dinner and every ride.</p></li>
     </ol>
@@ -160,7 +160,7 @@
       <div><strong id="remaining2">—</strong><span>still available</span></div>
       <div><strong>1</strong><span>grand prize winner</span></div>
     </div>
-    <div class="play-cta"><button class="cta" type="button" data-open-checkout><span>Spin the Dreidel</span></button></div>
+    <div class="play-cta"><button class="cta" type="button" data-open-checkout><span>Spin the Wheel</span></button></div>
   </section>
 
   <section class="earn" id="earn" aria-labelledby="earn-h" hidden>
@@ -216,7 +216,7 @@
       <label class="field"><span>Email</span><input id="email" type="email" autocomplete="email" inputmode="email" maxlength="254" required></label>
       <label class="field"><span>Phone</span><input id="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="32" required></label>
       <fieldset class="pkgs" id="pkgs"><legend>Choose your entry</legend>
-        <label class="pkg"><input type="radio" name="pkg" value="spin" checked><span><b>Spin the dreidel</b><em>Your number is your donation: <span data-unit>$1</span> – <span class="maxPriceT">$360</span><span id="spinCapNote" hidden></span></em></span></label>
+        <label class="pkg"><input type="radio" name="pkg" value="spin" checked><span><b>Spin the wheel</b><em>Your number is your donation: <span data-unit>$1</span> – <span class="maxPriceT">$360</span><span id="spinCapNote" hidden></span></em></span></label>
         <label class="pkg" id="magenPkg" hidden><input type="radio" name="pkg" value="magen"><span><b>🛡️ Maccabee Shield · <span id="magenFee">$54</span> up front</b><em>Your number never costs more than <span id="magenCap">$150</span>. Land on 300? You pay <span id="magenEx">$204</span>, not $300.</em></span></label>
         <label class="pkg"><input type="radio" name="pkg" value="chai"><span><b>Fixed price · $180</b><em>1 entry at a flat price</em></span></label>
       </fieldset>
@@ -234,7 +234,7 @@
     <div class="step" id="step2" hidden>
       <p class="kicker">Step 2 of 2</p>
       <h2>Authorize your donation</h2>
-      <p class="auth-lede" id="authLede">Your card is authorized for up to <b class="maxPriceT">$360</b> before you spin. You are charged only the number the dreidel lands on<span class="capLede"></span>.</p>
+      <p class="auth-lede" id="authLede">Your card is authorized for up to <b class="maxPriceT">$360</b> before you spin. You are charged only the number the wheel lands on<span class="capLede"></span>.</p>
       <div class="authbox" id="authBox">
         <div><span>Possible donation</span><strong><span data-unit>$1</span> – <span class="maxPriceT">$360</span></strong></div>
         <div><span>You’re charged</span><strong>Your number only</strong></div>
@@ -245,7 +245,7 @@
       <label class="consent"><input type="checkbox" id="consentRules"><span>I am at least <span class="minAge">18</span> years old, I am eligible under the <a href="/rules" target="_blank">Official Rules</a>, and I agree to the Official Rules and the <a href="/privacy" target="_blank">Privacy Policy</a>.</span></label>
       <label class="consent optional"><input type="checkbox" id="marketing"><span id="marketingText">Keep me informed about future events and fundraisers (optional).</span></label>
       <p class="npn small" data-npn><strong>No purchase or donation necessary.</strong> A contribution does not improve your odds. <a href="/free-entry" target="_blank">Enter for free</a> · <a href="/rules" target="_blank">Official Rules</a></p>
-      <button class="cta" type="submit" id="go"><span>Spin the Dreidel</span></button>
+      <button class="cta" type="submit" id="go"><span>Spin the Wheel</span></button>
       <button class="link" type="button" id="back">Back</button>
     </div>
     <p class="error" id="error" role="alert"></p>
@@ -259,8 +259,8 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9v6h4l5 4V5L8 9H4z"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="mute" d="M16 9l5 6M21 9l-5 6"/></svg>
       <span class="snd-label">Music</span>
     </button>
-    <figure class="r-art" id="rArt" hidden><img id="rArtImg" alt=""><figcaption id="rArtCap"></figcaption></figure>
-    <p class="kicker" id="rv-h">The dreidel landed on <span id="rLetter"></span></p>
+    <figure class="r-art" id="rArt" hidden><div class="r-art-dance"><img id="rArtImg" alt=""><span class="r-notes" aria-hidden="true"><i>♪</i><i>♫</i><i>♪</i><i>♫</i></span></div><figcaption id="rArtCap"></figcaption></figure>
+    <p class="kicker" id="rv-h">The wheel landed on <span id="rLetter" hidden></span></p>
     <p class="big-number"><span class="hash">№</span><span id="rNumber">0</span></p>
     <p class="r-amount"><span id="rAmount">$0</span><span class="r-amount-l">your donation</span></p>
     <p class="r-status" id="rStatus"></p>
@@ -346,7 +346,7 @@
     <div class="pp-gift" id="ppGift" aria-hidden="true">🎁</div>
     <p class="pp-k" id="ppK">24 hours only</p>
     <h2 id="pp-h" class="pp-h">Buy 2,<br><em>get 1 FREE</em></h2>
-    <p class="pp-p" id="ppP">Spin the dreidel twice and we add a <b>3rd entry free</b>, automatically. Three chances to win, for the price of two.</p>
+    <p class="pp-p" id="ppP">Spin twice and we add a <b>3rd entry free</b>, automatically. Three chances to win, for the price of two.</p>
     <div class="pp-clock" id="ppClock"><span>Ends in</span><b data-promo-left>24h</b></div>
     <button class="cta pp-go" type="button" id="ppGo"><span id="ppGoT">Spin now</span></button>
     <button class="link pp-later" type="button" data-pp-close>Maybe later</button>

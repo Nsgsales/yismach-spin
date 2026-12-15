@@ -128,7 +128,7 @@ DEFAULT_CAMPAIGN = {
     "progress_min": 50,  # show the "entries claimed" bar once this many are claimed
     "notify_emails": "",  # staff who get an email for every new entry (comma-separated), set in the admin
     "email_subject": "Your {campaign} entry: #{number}",
-    "email_body": ("Dear {name},\n\nThank you for supporting {org}. Your dreidel landed on number {number}.\n\n"
+    "email_body": ("Dear {name},\n\nThank you for supporting {org}. Your spin landed on number {number}.\n\n"
                    "Entry: #{number}\nDonation: {amount}\nConfirmation: {confirmation}\nDrawing date: {drawing_date}\n\n"
                    "Good luck. We hope to see you at the table!\n\n{org}"),
 }
@@ -278,6 +278,18 @@ def init_db(path):
                 camp.update(promo_buy=1, promo_start=start, promo_end=BOGO_END)
                 c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
             c.execute("INSERT INTO settings(key,value) VALUES('bogo_20261202','1')")
+        if has_entries and not c.execute("SELECT 1 FROM settings WHERE key='wheel_20261215'").fetchone():
+            row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
+            camp = json.loads(row[0]) if row else {}
+            changed = False  # the dreidel became the Rav's prize wheel: ticket emails no longer mention a dreidel
+            for k in ('email_body', 'share_text'):
+                v = camp.get(k)
+                if isinstance(v, str) and 'dreidel' in v.lower():
+                    camp[k] = v.replace('Your dreidel landed on', 'Your spin landed on').replace('Spin the dreidel', 'Spin the wheel').replace('spin the dreidel', 'spin the wheel')
+                    changed = True
+            if changed:
+                c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
+            c.execute("INSERT INTO settings(key,value) VALUES('wheel_20261215','1')")
         if BOGO2_END and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='bogo_20261215'").fetchone():
             row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
             camp = json.loads(row[0]) if row else {}
@@ -794,7 +806,7 @@ def share_block(campaign, link):
     """Share section for emails: (text, html)."""
     reward = (campaign.get('referral_reward') or '').strip()
     contest = (f" Reach {int(campaign.get('referral_threshold') or 10)} tickets (your own tickets count too) and you earn {reward}." if reward else '')
-    wa = 'https://wa.me/?text=' + urllib.parse.quote(f"{campaign.get('share_text') or 'Spin the dreidel and win:'} {link}")
+    wa = 'https://wa.me/?text=' + urllib.parse.quote(f"{campaign.get('share_text') or 'Spin the wheel and win:'} {link}")
     every = int(campaign.get('referral_free_every') or 0)
     lead = ('Share it with friends and family on WhatsApp or social media. Every entry made through your link is credited to you '
             'in our ambassador challenge.' + contest)
@@ -1417,7 +1429,7 @@ def challenge_email(c, campaign, amb):
     short = 'dinner at DOMA' if 'DOMA' in reward.upper() else reward
     first = amb['name'].split()[0] if amb['name'] else 'there'
     link = f"{SITE_URL}/?ref={amb['code']}"
-    wa_text = f"{campaign.get('share_text') or 'Spin the dreidel and win a year of fine dining:'} {link}"
+    wa_text = f"{campaign.get('share_text') or 'Spin the wheel and win a year of fine dining:'} {link}"
     wa = 'https://wa.me/?text=' + urllib.parse.quote(wa_text)
     subject = f"🏆 {first}, just {left} more ticket{'s' if left != 1 else ''} to {short}"
     shield = (f"Tell them about the new Maccabee Shield: ${int(campaign['magen_fee'])} up front and their number never costs more than "
