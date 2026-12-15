@@ -928,7 +928,7 @@ def promo_paid(c, campaign, email):
     w = promo_window(campaign)
     if not w:
         return 0
-    return c.execute("""SELECT COUNT(*) FROM entries WHERE status='paid' AND package IN ('spin','chai','magen')
+    return c.execute("""SELECT COUNT(*) FROM entries WHERE status='paid' AND package IN ('spin','chai','magen','half')
                         AND lower(email)=lower(?) AND created>=? AND created<?""", (email, *w)).fetchone()[0]
 
 
@@ -1544,6 +1544,7 @@ def send_ambassador_summary(c, campaign, amb):
 
 
 REWARD_ALERT_KEY = 'reward_alerts_sent'
+REWARD2_ALERT_KEY = 'reward_cards_alerted'  # code -> how many cards (1 per goal tickets) staff were told about
 
 
 def reward_alert_notices(c, campaign):
@@ -1554,30 +1555,44 @@ def reward_alert_notices(c, campaign):
     if not to:
         return []
     goal = int(campaign.get('referral_threshold') or 10)
-    row = c.execute('SELECT value FROM settings WHERE key=?', (REWARD_ALERT_KEY,)).fetchone()
-    sent = set(json.loads(row[0]) if row else [])
-    reward = (campaign.get('referral_reward') or '').strip() or 'the ambassador reward'
+    reward = challenge_reward(campaign)  # live: dinner for two at DOMA ($180 gift certificate)
     out = []
+    # one card for every `goal` tickets: 10 = 1st card, 20 = 2nd, 30 = 3rd... (approved 12-15)
+    row = c.execute('SELECT value FROM settings WHERE key=?', (REWARD_ALERT_KEY,)).fetchone()
+    first = set(json.loads(row[0]) if row else [])  # reported for the 1st card (older key)
+    row = c.execute('SELECT value FROM settings WHERE key=?', (REWARD2_ALERT_KEY,)).fetchone()
+    level = json.loads(row[0]) if row else {}  # code -> highest card number reported
+    changed = False
     for a in c.execute('SELECT * FROM ambassadors ORDER BY id').fetchall():
-        if a['code'] in sent:
-            continue
+        done = max(int(level.get(a['code'], 0)), 1 if a['code'] in first else 0)
         sold, cents = ambassador_stats(c, a)
-        if sold < goal:
+        cards = sold // goal
+        if cards <= done:
             continue
         own = c.execute("SELECT COUNT(*) FROM entries WHERE status='paid' AND lower(email)=lower(?)", (a['email'],)).fetchone()[0]
-        delivered = a['reward_status'] == 'fulfilled'
-        subject = f"🏆 {a['name']} reached {sold} tickets: reward {'already delivered' if delivered else 'due'}"
-        text = (f"{a['name']} has reached the ambassador goal of {goal} tickets.\n\n"
-                f"Tickets counted: {sold} ({own} their own, {sold - own} through their link)\n"
-                f"Raised: {money(cents)}\n"
-                f"Email: {a['email']}\nPhone: {a['phone'] or '-'}\n\n"
-                + ("This reward is already marked as delivered in the admin." if delivered else
-                   f"They've earned {reward}. Once you've given it to them, mark it delivered in Admin → Ambassadors.")
-                + (f"\n\n{SITE_URL}/admin" if SITE_URL else ''))
-        out.append((to, subject, text))
-        sent.add(a['code'])
-    if out:
-        c.execute('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', (REWARD_ALERT_KEY, json.dumps(sorted(sent))))
+        counts = (f"Tickets counted: {sold} ({own} their own, {sold - own} through their link)\n"
+                  f"Raised: {money(cents)}\nEmail: {a['email']}\nPhone: {a['phone'] or '-'}\n\n")
+        for k in range(done + 1, cards + 1):
+            if k == 1:
+                delivered = a['reward_status'] == 'fulfilled'
+                subject = f"🏆 {a['name']} reached {sold} tickets: reward {'already delivered' if delivered else 'due'}"
+                text = (f"{a['name']} has reached the ambassador goal of {goal} tickets.\n\n" + counts
+                        + ("This reward is already marked as delivered in the admin." if delivered else
+                           f"They've earned {reward}. Once you've given it to them, mark it delivered in Admin → Ambassadors."))
+            else:
+                nth = {2: 'SECOND', 3: 'THIRD', 4: 'FOURTH', 5: 'FIFTH'}.get(k, f'#{k}')
+                subject = f"🏆 {a['name']} reached {k * goal} tickets: {nth} card due"
+                text = (f"{a['name']} has reached {k * goal} tickets, so they've earned card #{k} ({reward}): "
+                        f"one card for every {goal} tickets.\n\n" + counts
+                        + f"Cards earned so far: {cards}. Please give them card #{k}.")
+            out.append((to, subject, text + (f"\n\n{SITE_URL}/admin" if SITE_URL else '')))
+        if 1 > done:
+            first.add(a['code'])
+        level[a['code']] = cards
+        changed = True
+    if changed:
+        c.execute('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', (REWARD_ALERT_KEY, json.dumps(sorted(first))))
+        c.execute('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', (REWARD2_ALERT_KEY, json.dumps(level)))
     return out
 
 

@@ -979,6 +979,24 @@ def test_half_price_second_spin(client, admin, monkeypatch):
     assert spin(client, email='h@example.com').json['half_offer'] is None
 
 
+def test_half_price_ticket_gets_buy_one_get_one(client, admin):
+    from datetime import datetime, timedelta
+    now = datetime.now(core.TZ)
+    admin.put('/api/admin/campaign', json={'promo_buy': 1, 'promo_start': (now - timedelta(minutes=5)).strftime('%Y-%m-%dT%H:%M'),
+                                           'promo_end': (now + timedelta(minutes=55)).strftime('%Y-%m-%dT%H:%M'),
+                                           'half_start': '2020-01-01T00:00'}, headers=ADMIN)
+    r1 = spin(client, email='hb@example.com').json
+    assert len(r1['bonus']) == 1
+    r2 = spin(client, email='hb@example.com', package='half', half_offer=r1['half_offer']['token'])
+    assert r2.status_code == 200, r2.json
+    assert r2.json['package'] == 'half' and len(r2.json['bonus']) == 1
+    o = spin(client, email='hb2@example.com').json['half_offer']
+    r3 = spin(client, email='hb2@example.com', package='half', half_offer=o['token'], one_tap=True)
+    assert r3.status_code == 200, r3.json
+    assert len(r3.json['bonus']) == 1
+    assert sum(e['package'] == 'bonus' for e in admin.get('/api/admin').json['entries']) == 4
+
+
 def test_half_amount_rounding():
     assert core.half_amount(118, 100) == 5900 and core.half_amount(117, 100) == 5800
     assert core.half_amount(1, 100) == 100 and core.half_amount(360, 100) == 18000
@@ -1492,3 +1510,40 @@ def test_requested_unsubscribe_added_once(client, make, tmp_path):
     c2 = make(tmp_path / 'r.sqlite').test_client()
     c = core.connect(str(tmp_path / 'r.sqlite'))
     assert 'ibegazed@aol.com' in core.unsubscribed(c)
+
+
+def test_second_card_alert_at_double_goal(client, admin):
+    admin.put('/api/admin/campaign', json={'notify_emails': 'team@example.com', 'referral_threshold': 2}, headers=ADMIN)
+    code = client.post('/api/ambassadors', json={'name': 'Pan Zak', 'email': 'pz@example.com'}).json['code']
+    subjects = lambda: [m['subject'] for m in admin.get('/api/admin/emails').json['emails']]
+    import time as _t
+    for i in range(2):
+        spin(client, email=f'f{i}@example.com', ref=code)
+    _t.sleep(0.5)
+    assert sum('reached 2 tickets' in s for s in subjects()) == 1 and not any('SECOND' in s for s in subjects())
+    for i in range(2, 4):
+        spin(client, email=f'f{i}@example.com', ref=code)
+    _t.sleep(0.5)
+    assert sum('SECOND card due' in s for s in subjects()) == 1
+    spin(client, email='f9@example.com', ref=code); _t.sleep(0.5)
+    assert sum('SECOND card due' in s for s in subjects()) == 1  # only once
+    spin(client, email='f10@example.com', ref=code); _t.sleep(0.5)
+    assert sum('THIRD card due' in s for s in subjects()) == 1 and len([s for s in subjects() if 'card due' in s or 'reward due' in s]) == 3
+
+
+def test_stripe_hold_is_capped_price(stripe_app):
+    a, fake = stripe_app
+    c = a.test_client()
+    adm = a.test_client()
+    adm.post('/api/admin/login', json={'username': 'admin', 'password': 'local-demo-only'})
+    adm.put('/api/admin/campaign', json={'price_cap': 180}, headers=ADMIN)
+    rid = str(uuid.uuid4())
+    r = c.post('/api/payment-intent', json={'email': 'cap@example.com', 'request_id': rid})
+    assert r.status_code == 200 and r.json['amount'] == 18000
+    pid = r.json['payment_intent']
+    assert fake.calls[-1][2]['amount'] == 18000  # Stripe holds $180, not $360
+    fake.browser_confirms(pid)
+    d = spin(c, rid=rid, email='cap@example.com', payment_intent=pid).json
+    assert d['payment_status'] == 'paid'
+    cap = [x for x in fake.calls if x[1].endswith('/capture')]
+    assert cap[-1][2]['amount_to_capture'] == min(d['number'], 180) * 100

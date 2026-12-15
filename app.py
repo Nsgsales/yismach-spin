@@ -155,7 +155,7 @@ def create_app(db_path=None):
                 err = core.half_offer_problem(c, d.get('half_offer'), email, 'claim')
             if err:
                 return jsonify(error=err, half_expired=True), 409
-            max_auth = info['unit_price_cents'] * info['max_tickets'] // 2
+            max_auth = info['unit_price_cents'] * core.capped(camp, info['max_tickets']) // 2
             desc = f"{camp['title']} half-price entry (hold up to {core.money(max_auth)})"
         elif pkg == core.MAGEN_PACKAGE:
             max_auth = core.magen_max(camp, info['unit_price_cents'], info['max_tickets'])
@@ -166,13 +166,13 @@ def create_app(db_path=None):
             if err:
                 return jsonify(error=err, dreidel_expired=True), 409
             pct = core.dreidel_prize(prize)[2] if core.dreidel_prize(prize)[1] == 'pct' else 0
-            max_auth = info['unit_price_cents'] * info['max_tickets'] * (100 - pct) // 100
+            max_auth = info['unit_price_cents'] * core.capped(camp, info['max_tickets']) * (100 - pct) // 100
             desc = f"{camp['title']} entry, dreidel prize (hold up to {core.money(max_auth)})"
         elif pkg == 'spin' and core.blitz_window(camp):
-            max_auth = info['unit_price_cents'] * info['max_tickets'] // 2
+            max_auth = info['unit_price_cents'] * core.capped(camp, info['max_tickets']) // 2
             desc = f"{camp['title']} half-price blitz entry (hold up to {core.money(max_auth)})"
         elif pkg == 'spin':
-            max_auth = info['unit_price_cents'] * info['max_tickets']
+            max_auth = info['unit_price_cents'] * core.capped(camp, info['max_tickets'])  # $180 max price: hold $180, not $360
             desc = f"{camp['title']} entry (hold up to {core.money(max_auth)})"
         else:
             max_auth = core.PACKAGES[pkg][1]
