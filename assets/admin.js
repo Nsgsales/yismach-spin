@@ -437,8 +437,9 @@
         blastStatus(); return;
       }
       if (!st.blitz_active) {
-        $('blastSubject').value = '🎁 Next 30 minutes: Buy 1, Get 1 FREE';
-        $('blastMsg').value = "Quick one! For the next 30 minutes only, every spin on the Golden Spin comes with a 2nd entry FREE. Spin once and we add another entry automatically: two chances to win a year of fine dining, for the price of one.\n\nWhether you've already entered or not, now's the time. Good luck!";
+        const until = st.bogo_until || 'for a limited time';
+        $('blastSubject').value = '🎁 Next 3 hours: Buy 1, Get 1 FREE';
+        $('blastMsg').value = 'For the next 3 hours only, every spin on the Golden Spin comes with a 2nd entry FREE. Spin once and we add another entry automatically: two chances to win a year of fine dining, for the price of one.\n\n' + (st.price_cap > 0 ? `And remember, the most anyone pays is $${st.price_cap}, no matter what you spin.\n\n` : '') + "Whether you've already entered or not, now's the time. Please share it with friends and family too. Good luck!";
         blastStatus(); return;
       }
       $('blastSubject').value = '⚡ Next 3 hours: every spin HALF PRICE';

@@ -527,9 +527,9 @@ const PROMO_TEXT = {
   b2g1: { gift: '🎁', h: 'Buy 2, get 1 FREE', s: '24 hours only', k: '24 hours only', hh: 'Buy 2,<br><em>get 1 FREE</em>',
     p: 'Spin the dreidel twice and we add a <b>3rd entry free</b>, automatically. Three chances to win, for the price of two.',
     note: '🎁 <b>24 hours only:</b> buy 2, get a 3rd entry free. It’s added automatically after your 2nd.' },
-  bogo: { gift: '🎁', h: 'Buy 1, get 1 FREE', s: 'Next 30 minutes only', k: 'Next 30 minutes only', hh: 'Buy 1,<br><em>get 1 FREE</em>',
-    p: 'Spin the dreidel once and we add a <b>2nd entry free</b>, automatically. Two chances to win, for the price of one.',
-    note: '🎁 <b>Next 30 minutes only:</b> buy 1, get a 2nd entry free. It’s added automatically.' },
+  bogo: { gift: '🎁', h: 'Buy 1, get 1 FREE', s: 'Today only', k: 'Today only', hh: 'Buy 1,<br><em>get 1 FREE</em>',
+    p: 'Spin once and we add a <b>2nd entry free</b>, automatically. Two chances to win, for the price of one.',
+    note: '🎁 <b>Today only:</b> buy 1, get a 2nd entry free. It’s added automatically.' },
   blitz: { gift: '⚡', h: 'Every spin HALF PRICE', s: 'Next 3 hours + buy 2, get 1 free', k: 'Next 3 hours only', hh: 'Every spin<br><em>HALF PRICE</em>',
     p: 'Land on 118? Pay just <b>$59</b>. Land on 108? Just <b>$54</b>.<br>Plus buy 2 and we add a <b>3rd entry free</b>.',
     note: '⚡ <b>Half-price blitz:</b> you pay half your number. Buy 2 and get a 3rd entry free.' },
@@ -537,7 +537,12 @@ const PROMO_TEXT = {
 function promoPop(c) {
   state.blitz = !!c.blitz_active;
   state.promoBuy = c.promo_buy || 2;
-  const t = PROMO_TEXT[c.blitz_active ? 'blitz' : state.promoBuy === 1 ? 'bogo' : 'b2g1'];
+  let t = PROMO_TEXT[c.blitz_active ? 'blitz' : state.promoBuy === 1 ? 'bogo' : 'b2g1'];
+  if (t === PROMO_TEXT.bogo && c.promo_ends_at) {  // say when it ends: "Today until 4 PM only"
+    let u = '';
+    try { u = new Date(c.promo_ends_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }).replace(':00', ''); } catch (e) { /* old browser */ }
+    if (u) { const w = `Today until ${u} only`; t = { ...t, s: w, k: w, note: t.note.replace('Today only', w) }; }
+  }
   $('pbGift').textContent = t.gift; $('pbH').textContent = t.h; $('pbS').textContent = t.s;
   $('ppGift').textContent = t.gift; $('ppK').textContent = t.k; $('pp-h').innerHTML = t.hh; $('ppP').innerHTML = t.p; $('promoNote').innerHTML = t.note;
   const noClock = !c.blitz_active && state.promoBuy === 1;  // buy 1 get 1: no countdown shown

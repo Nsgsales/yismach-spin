@@ -278,6 +278,14 @@ def init_db(path):
                 camp.update(promo_buy=1, promo_start=start, promo_end=BOGO_END)
                 c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
             c.execute("INSERT INTO settings(key,value) VALUES('bogo_20261202','1')")
+        if BOGO2_END and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='bogo_20261215'").fetchone():
+            row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
+            camp = json.loads(row[0]) if row else {}
+            start = datetime.now(TZ).strftime('%Y-%m-%dT%H:%M')
+            if start < BOGO2_END:  # approved: buy 1 get 1 from this deploy until 4 PM
+                camp.update(promo_buy=1, promo_start=start, promo_end=BOGO2_END)
+                c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
+            c.execute("INSERT INTO settings(key,value) VALUES('bogo_20261215','1')")
         if DREIDEL_END and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='dreidel_20261205'").fetchone():
             row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
             camp = json.loads(row[0]) if row else {}
@@ -1166,22 +1174,33 @@ def bogo_active(campaign):
     return bool(promo_window(campaign)) and promo_buy(campaign) == 1
 
 
+def bogo_until(campaign):
+    """'until 4 PM' (or 'until 4:30 PM') for the running buy 1 get 1, from its end time."""
+    try:
+        end = datetime.fromisoformat(campaign['promo_end'])
+    except (KeyError, TypeError, ValueError):
+        return 'for a limited time'
+    t = end.strftime('%I:%M %p').lstrip('0').replace(':00 ', ' ')
+    return f'until {t}' if end.date() == datetime.now(TZ).date() else f"until {end.strftime('%b')} {end.day}, {t}"
+
+
 def bogo_email_block(campaign):
     """Designed 'buy 1 get 1 free' section for announcement emails while it runs: (text, html), else ('', '')."""
     if not bogo_active(campaign):
         return '', ''
     site = SITE_URL or 'https://spin.yismachmosheofwoodmere.com'
-    text = (f"NEXT 30 MINUTES ONLY: BUY 1, GET 1 FREE\nSpin once and we add a 2nd entry FREE, automatically.\n"
+    until = bogo_until(campaign)
+    text = (f"TODAY {until.upper()} ONLY: BUY 1, GET 1 FREE\nSpin once and we add a 2nd entry FREE, automatically.\n"
             f"Two chances to win for the price of one.\nSpin now: {site}/?v=3")
     h = f'''<a href="{site}/?v=3"><img src="{site}/assets/img/hero-7.jpg" width="456" alt="Dinner for two at 10 top kosher restaurants" style="display:block;width:100%;height:auto;border:0;border-radius:14px;margin:0 0 18px"></a>
 <div style="border:2px solid #f2d084;border-radius:18px;background:#1d170b;padding:24px 18px;text-align:center;margin:0 0 20px">
 <p style="margin:0;font-size:40px;line-height:1">&#127873;</p>
-<p style="margin:10px 0 0;font-family:Arial,sans-serif;font-size:13px;font-weight:bold;letter-spacing:4px;text-transform:uppercase;color:#f2d084">Next 30 minutes only</p>
+<p style="margin:10px 0 0;font-family:Arial,sans-serif;font-size:13px;font-weight:bold;letter-spacing:4px;text-transform:uppercase;color:#f2d084">Today {html.escape(until)} only</p>
 <p style="margin:8px 0 0;font-family:Georgia,serif;font-size:38px;line-height:1.1;color:#fff6e3;font-weight:bold">Buy 1,<br><span style="color:#f2d084">get 1 FREE</span></p>
 <p style="margin:14px 0 0;font-family:Arial,sans-serif;font-size:16px;line-height:1.55;color:#f1e6d6">Spin once and we add a <b style="color:#ffe3a3">2nd entry FREE</b>, automatically.<br>Two chances to win, for the price of one.</p>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:20px auto 0"><tr><td align="center" bgcolor="#d4a64a" style="border-radius:999px;background:#d4a64a">
 <a href="{site}/?v=3" style="display:inline-block;padding:16px 34px;font-family:Arial,sans-serif;font-size:17px;font-weight:bold;color:#0f1118;text-decoration:none;border-radius:999px">SPIN &amp; GET 1 FREE &rarr;</a></td></tr></table>
-<p style="margin:12px 0 0;font-family:Arial,sans-serif;font-size:13px;color:#cdbf9f">Don&rsquo;t wait, this one&rsquo;s quick!</p></div>
+<p style="margin:12px 0 0;font-family:Arial,sans-serif;font-size:13px;color:#cdbf9f">And the most anyone pays is ${int(campaign.get('price_cap') or 0) or 360}. Don&rsquo;t wait!</p></div>
 <p style="font-family:Georgia,serif;font-size:21px;line-height:1.3;color:#f4ecdc;text-align:center;margin:0 0 18px">Dinner for two at <span style="color:#f2d084">10</span> of New York&rsquo;s top kosher restaurants. Transportation included.</p>'''
     return text, h
 
@@ -1824,6 +1843,7 @@ def mailin_count(c, email, name, street, zip_code):
 
 
 BOGO_END = '2026-12-02T19:00'  # buy 1 get 1 runs from the deploy until then
+BOGO2_END = '2026-12-15T16:00'  # approved 12-15: buy 1 get 1 from the deploy until 4 PM
 DREIDEL_END = '2026-12-06T23:00'  # Chanukah dreidel runs from the deploy until Sunday 11 PM
 DREIDEL_EXTEND_TO = '2026-12-12T23:59'  # extended through the end of Chanukah (Motzei Shabbos 12-12)
 HALF_GO_LIVE = '2026-12-02T10:00'  # approved start of the half-price popup (one-time setter in init_db)

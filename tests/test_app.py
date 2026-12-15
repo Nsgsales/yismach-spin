@@ -24,6 +24,7 @@ def no_promo(monkeypatch):
     monkeypatch.setitem(core.DEFAULT_CAMPAIGN, 'blitz_end', '')
     monkeypatch.setattr(core, 'HALF_GO_LIVE', '')
     monkeypatch.setattr(core, 'BOGO_END', '')
+    monkeypatch.setattr(core, 'BOGO2_END', '')
     monkeypatch.setattr(core, 'DREIDEL_END', '')
     monkeypatch.setattr(core, 'DREIDEL_EXTEND_TO', '')
     monkeypatch.setattr(core, 'DREIDEL_V2_AT', 0.0)
