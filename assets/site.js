@@ -217,7 +217,7 @@ function celebrate() {
 }
 
 /* ───────────── 3D dreidel ───────────── */
-// Game-show prize wheel (replaced the 3D dreidel / Rav scene 12-16): star wedges inside a ring of every number, always turning.
+// Game-show prize wheel (replaced the 3D dreidel / Rav scene 12-16): a dark centre inside a ring of every number, always turning.
 // It stops with your number under the pointer, and the lit sign above it rolls and locks on the same number. The Rav stands beside the wheel and pulls it round.
 async function createDreidel(el) {
   const NS = 'http://www.w3.org/2000/svg', DW = 570, DH = 452;  // design size; the whole stage is scaled to fit
@@ -228,29 +228,26 @@ async function createDreidel(el) {
     <linearGradient id="wGoldV" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0c2"/><stop offset=".5" stop-color="#d8a24b"/><stop offset="1" stop-color="#8a5c1c"/></linearGradient>
     <radialGradient id="wShade" cx=".5" cy=".5" r=".5"><stop offset=".55" stop-color="rgba(0,0,0,0)"/><stop offset="1" stop-color="rgba(0,0,0,.38)"/></radialGradient>
     <radialGradient id="wShine" cx=".35" cy=".25" r=".6"><stop offset="0" stop-color="rgba(255,250,230,.22)"/><stop offset="1" stop-color="rgba(255,250,230,0)"/></radialGradient>
-    <radialGradient id="wRing" cx=".5" cy=".5" r=".5"><stop offset=".78" stop-color="#0b241a"/><stop offset="1" stop-color="#1c3a2c"/></radialGradient>
+    <radialGradient id="wCenter" cx=".5" cy=".42" r=".6"><stop offset="0" stop-color="#231c14"/><stop offset="1" stop-color="#07060a"/></radialGradient>
+    <radialGradient id="wRing" cx=".5" cy=".5" r=".5"><stop offset=".62" stop-color="#0b241a"/><stop offset="1" stop-color="#1c3a2c"/></radialGradient>
     <radialGradient id="wFloor" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="rgba(255,196,96,.45)"/><stop offset="1" stop-color="rgba(255,196,96,0)"/></radialGradient>
   </defs>`;
-  const COLS = ['#100d12', '#7c1526', '#f3dca0', '#0f3d2d'], FACE = 170;
-  // inner star wedges, and an outer number ring like the old dreidel dial: a tick for every entry and a number every 10
-  const WEDGES = 24, RING = 136;
+  const FACE = 170;
+  // a plain dark gold-trimmed centre, and a wide ring of numbers like the old dreidel dial: a tick for every entry, a number every 10
+  const RING = 108;
   let count = 0;
   function faceSvg(n) {
-    let h = '';
-    const step = 360 / WEDGES;
-    for (let w = 0; w < WEDGES; w++) {
-      const a0 = w * step, a1 = a0 + step, [x0, y0] = pol(RING, a0), [x1, y1] = pol(RING, a1), col = COLS[w % 4];
-      h += `<path d="M0 0L${x0} ${y0}A${RING} ${RING} 0 0 1 ${x1} ${y1}Z" fill="${col}" stroke="#e9c578" stroke-width="1.1"/>`;
-      h += `<text transform="rotate(${a0 + step / 2}) translate(0 -100)" text-anchor="middle" dominant-baseline="central" font-size="17" fill="${col === '#f3dca0' ? '#7a4f16' : '#f2d084'}">★</text>`;
-    }
+    let h = `<circle r="${FACE}" fill="url(#wCenter)"/>`;
     h += `<circle r="${(RING + FACE) / 2}" fill="none" stroke="url(#wRing)" stroke-width="${FACE - RING}"/>`;
-    h += `<circle r="${RING}" fill="none" stroke="#f2d084" stroke-width="2"/><circle r="${FACE - 1}" fill="none" stroke="#f2d084" stroke-width="1.5"/>`;
+    for (const r of [RING, RING - 8, 52]) h += `<circle r="${r}" fill="none" stroke="#e9c578" stroke-opacity="${r === RING ? 1 : .35}" stroke-width="${r === RING ? 2 : 1}"/>`;
+    h += `<circle r="${FACE - 1}" fill="none" stroke="#f2d084" stroke-width="1.5"/>`;
     const nstep = 360 / n, every = n <= 400 ? 10 : Math.ceil(n / 360) * 10;
     for (let k = 1; k <= n; k++) {
       const a = (k - 0.5) * nstep, major = k % every === 0, mid = !major && k % 5 === 0;
-      const len = major ? 9 : mid ? 6 : 3.5, [x0, y0] = pol(FACE - 2, a), [x1, y1] = pol(FACE - 2 - len, a);
-      h += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${major ? '#ffe2a0' : 'rgba(236,210,154,.6)'}" stroke-width="${major ? 1.4 : .7}"/>`;
-      if (major) h += `<text transform="rotate(${a.toFixed(2)}) translate(0 -${RING + 11}) rotate(-90)" text-anchor="middle" dominant-baseline="central" font-family="Manrope, Arial, sans-serif" font-weight="800" font-size="10.5" fill="#f6dc9a">${k}</text>`;
+      const len = major ? 12 : mid ? 8 : 4.5, [x0, y0] = pol(FACE - 2, a), [x1, y1] = pol(FACE - 2 - len, a);
+      h += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${major ? '#ffe2a0' : 'rgba(236,210,154,.6)'}" stroke-width="${major ? 1.6 : .8}"/>`;
+      if (major) h += `<text transform="rotate(${a.toFixed(2)}) translate(0 -${RING + 25}) rotate(-90)" text-anchor="middle" dominant-baseline="central" font-family="Manrope, Arial, sans-serif" font-weight="800" font-size="14" fill="#f6dc9a">${k}</text>`;
+      if (k % (every * 3) === 0) { const [sx0, sy0] = pol(52, a), [sx1, sy1] = pol(RING - 8, a); h += `<line x1="${sx0}" y1="${sy0}" x2="${sx1}" y2="${sy1}" stroke="#e9c578" stroke-opacity=".28" stroke-width="1"/>`; }
     }
     return h + `<circle r="${FACE}" fill="url(#wShade)"/>`;
   }
