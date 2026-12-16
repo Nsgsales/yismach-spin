@@ -799,8 +799,11 @@ setInterval(() => { if (!document.hidden && !state.busy) refreshStatus(); }, 120
 /* ───────────── checkout ───────────── */
 const sheet = $('sheet'), panel = $('checkout');
 let lastFocus = null;
+// Practice mode (?practice): plays the full spin + reveal with a made-up number. No server call, no entry, no charge.
+const PRACTICE = new URLSearchParams(location.search).has('practice');
 function openCheckout() {
   if (state.busy) return;
+  if (PRACTICE) { runSpin({ practice: true }); return; }
   if (!state.open) { setHint(state.closedMsg); return; }
   lastFocus = document.activeElement; showStep(1); $('error').textContent = '';
   sheet.hidden = false; document.body.style.overflow = 'hidden'; updateBar();
@@ -910,12 +913,18 @@ async function runSpin(payload) {
   setHint(''); d3.rev(); counter.start();
   let data;
   try {
+    if (payload.practice) {
+      await sleep(reduced ? 300 : 1500);
+      const n = 1 + Math.floor(Math.random() * 360), c = state.cap && n > state.cap ? state.cap : n;
+      data = { practice: true, number: n, amount: c * state.unit / 100, amount_display: money(c * state.unit), confirmation: 'PRACTICE', payment_status: 'paid' };
+    } else {
     const [res] = await Promise.all([
       fetch('/api/spin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }),
       sleep(reduced ? 300 : 1500),
     ]);
     data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'We couldn’t complete your spin.');
+    }
   } catch (err) {
     d3.abort(); counter.hide(); state.busy = false; setHint(IDLE_HINT);
     if (payload.one_tap) { state.requestId = newId(); payment = null; $('payEl').innerHTML = ''; }
@@ -929,7 +938,7 @@ async function runSpin(payload) {
   await d3.land(data.number);
   counter.lock(data.number);
   await sleep(reduced ? 200 : 900);
-  if (state.half) endHalf();
+  if (state.half && !data.practice) endHalf();
   reveal(data);
   state.requestId = newId(); state.busy = false; refreshStatus();
 }
@@ -978,6 +987,7 @@ function reveal(d) {
       ? `🕎 <b>Dreidel prize!</b> You also got entry <b>#${d.dreidel.bonus.join(' & #')}</b>, free. It’s in your email too.`
       : `🕎 <b>${esc(d.dreidel.name)} prize!</b> You landed on <b>#${d.number}</b> and paid just <b>${d.amount_display}</b> instead of ${d.full_number_amount}.`;
   }
+  if (d.practice) { st.textContent = 'Practice spin only: not a real entry, nothing was charged.'; rb.hidden = true; }
   guessReveal(d.guess);
   showHalfOffer(d.half_offer);
   const c = state.campaign || {};
