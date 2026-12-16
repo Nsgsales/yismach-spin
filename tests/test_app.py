@@ -33,6 +33,7 @@ def no_promo(monkeypatch):
     monkeypatch.setattr(core, 'GUESS_STOP', False)
     monkeypatch.setattr(core, 'GUESS_ENDED', '')
     monkeypatch.setattr(core, 'CAP_LAUNCH', False)
+    monkeypatch.setattr(core, 'GUARD_LAUNCH', False)
     monkeypatch.setattr(core, 'REFERRAL_SINCE', '')
 
 
@@ -1217,7 +1218,7 @@ def test_stripe_dreidel_nun_holds_and_captures_the_discount(stripe_app, monkeypa
     assert c.post('/api/payment-intent', json={'email': 't@example.com', 'request_id': str(uuid.uuid4()), 'dreidel': tok}).status_code == 409
 
 
-# ───────────── Maccabee Shield: $54 up front, the number never costs more than $150 ─────────────
+# ───────────── Spin Guard: $54 up front, the number never costs more than $150 ─────────────
 
 def test_shield_amount_is_capped_number_plus_fee(client):
     for _ in range(12):
@@ -1230,12 +1231,12 @@ def test_shield_amount_is_capped_number_plus_fee(client):
 def test_shield_off_when_fee_is_zero(client, admin):
     admin.put('/api/admin/campaign', json={'magen_fee': 0}, headers=ADMIN)
     assert spin(client, package='magen').status_code == 409
-    assert 'Maccabee Shield' not in json.dumps(client.get('/api/legal').json['docs']['rules'])
+    assert 'Spin Guard' not in json.dumps(client.get('/api/legal').json['docs']['rules'])
 
 
 def test_shield_in_rules(client):
     rules = json.dumps(client.get('/api/legal').json['docs']['rules'])
-    assert 'Maccabee Shield' in rules and 'between $55 and $204' in rules
+    assert 'Spin Guard' in rules and 'between $55 and $204' in rules
 
 
 def test_stripe_shield_holds_204_and_charges_exact(stripe_app):
@@ -1281,7 +1282,7 @@ def test_challenge_push_goes_only_to_people_under_goal(client, admin, monkeypatc
     assert set(real) == {'three@example.com', 'zero@example.com'}
     assert real['three@example.com'][0] == '🏆 Test, just 7 more tickets to dinner at DOMA'
     assert "You're at 3 of 10" in real['three@example.com'][1] and '?ref=' in real['three@example.com'][1]
-    assert 'Maccabee Shield' in real['zero@example.com'][1]
+    assert 'Spin Guard' in real['zero@example.com'][1]
     assert admin.get('/api/admin/challenge-push', headers=ADMIN).json['pending'] == 0
 
 
@@ -1365,7 +1366,7 @@ def test_blast_email_carries_call_your_number(client, admin, tmp_path):
     c = core.connect(str(tmp_path / 'r.sqlite'))
     core.send_blast_email(c, core.get_campaign(c), 'New', 'Hi', 'b@example.com', 'Test Person', '', core.blast_id('New', 'Hi'))
     m = c.execute("SELECT body_text, body_html FROM emails WHERE subject='New'").fetchone()
-    assert 'CALL YOUR NUMBER' in m[0] and '$250 Gourmet Glatt gift card' in m[1] and '181&ndash;240' in m[1] and 'Maccabee Shield' in m[1]
+    assert 'CALL YOUR NUMBER' in m[0] and '$250 Gourmet Glatt gift card' in m[1] and '181&ndash;240' in m[1] and 'Spin Guard' in m[1]
 
 
 def test_guess_stop_switches_it_off_and_keeps_old_calls(client, admin, make, tmp_path, monkeypatch):
@@ -1547,3 +1548,17 @@ def test_stripe_hold_is_capped_price(stripe_app):
     assert d['payment_status'] == 'paid'
     cap = [x for x in fake.calls if x[1].endswith('/capture')]
     assert cap[-1][2]['amount_to_capture'] == min(d['number'], 180) * 100
+
+
+def test_guard_launch_removes_cap_and_sets_36_up_to_180(client, make, tmp_path, monkeypatch):
+    spin(client, email='x@example.com')
+    monkeypatch.setattr(core, 'CAP_LAUNCH', True)
+    monkeypatch.setattr(core, 'GUARD_LAUNCH', True)
+    c2 = make(tmp_path / 'r.sqlite').test_client()
+    camp = c2.get('/api/campaign').json['campaign']
+    assert camp['price_cap'] == 0 and camp['magen_fee'] == 36 and camp['magen_cap'] == 180
+    assert c2.get('/api/status').json['max_price'] == 360
+    assert core.magen_amount(camp, 300, 100) == 21600 and core.magen_amount(camp, 20, 100) == 5600
+    for _ in range(8):
+        d = spin(c2, email='g@example.com', package='magen').json
+        assert d['amount'] == min(d['number'], 180) + 36

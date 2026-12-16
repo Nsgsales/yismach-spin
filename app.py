@@ -122,7 +122,7 @@ def create_app(db_path=None):
     def package_problem(c, camp, info, email, pkg):
         """Why this person can't buy this option right now, or None."""
         if pkg == core.MAGEN_PACKAGE and not core.magen_on(camp):
-            return 'The Maccabee Shield is not available right now. Please choose another option.'
+            return 'Spin Guard is not available right now. Please choose another option.'
         need = core.PACKAGES[pkg][0] if pkg in core.PACKAGES else 1
         lim = int(camp.get('entries_per_person') or 0)
         if lim and core.person_entry_count(c, email) + need > lim:
@@ -159,7 +159,7 @@ def create_app(db_path=None):
             desc = f"{camp['title']} half-price entry (hold up to {core.money(max_auth)})"
         elif pkg == core.MAGEN_PACKAGE:
             max_auth = core.magen_max(camp, info['unit_price_cents'], info['max_tickets'])
-            desc = f"{camp['title']} Maccabee Shield spin (hold up to {core.money(max_auth)})"
+            desc = f"{camp['title']} Spin Guard spin (hold up to {core.money(max_auth)})"
         elif pkg == 'spin' and d.get('dreidel') and not core.blitz_window(camp):
             with connect() as c:
                 err, prize = core.dreidel_prize_problem(c, d.get('dreidel'), email, 'claim')

@@ -238,8 +238,8 @@
         <label>Call your number: exact-number prize<input data-k="guess_exact_prize" maxlength="120"></label>
         <label>Price cap: the most any spin costs ($)<input type="number" min="0" max="100000" data-k="price_cap"><p class="help">Numbers above this pay this amount. 0 turns it off. At $180 or less, the fixed $180 option is hidden.</p></label>
         <label>Free entry for every N tickets sold through someone's link<input type="number" min="0" max="50" data-k="referral_free_every"><p class="help">The link owner gets a free entry automatically, by email. Only counts other people's tickets. 0 turns it off.</p></label>
-        <label>Maccabee Shield: up-front amount ($)<input type="number" min="0" max="360" data-k="magen_fee"><p class="help">Checkout option: pay this up front and the number never costs more than the cap below. 0 turns it off.</p></label>
-        <label>Maccabee Shield: cap on the number ($)<input type="number" min="1" max="360" data-k="magen_cap"></label>
+        <label>Spin Guard: up-front amount ($)<input type="number" min="0" max="360" data-k="magen_fee"><p class="help">Checkout option: pay this up front and the number never costs more than the cap below. 0 turns it off.</p></label>
+        <label>Spin Guard: cap on the number ($)<input type="number" min="1" max="360" data-k="magen_cap"></label>
         <label>Chanukah dreidel: starts<input type="datetime-local" data-k="dreidel_start"><p class="help">Everyone can spin a free dreidel once (per email) for a prize: Gimel buy 1 get 1 free, Hei 50% off, Shin 30% off, Nun 20% off. Clear both to turn it off.</p></label>
         <label>Chanukah dreidel: ends<input type="datetime-local" data-k="dreidel_end"><p class="help">Prizes won near the end can still be used for 2 hours.</p></label>
         <label>Half-price 2nd spin: starts<input type="datetime-local" data-k="half_start"><p class="help">Right after a full-price spin, the donor gets 90 seconds to spin again and pay half their number. Clear the start to turn it off.</p></label>

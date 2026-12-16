@@ -355,6 +355,12 @@ def init_db(path):
             c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
             c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('referral_free_since',?)", (datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),))
             c.execute("INSERT INTO settings(key,value) VALUES('cap_20261214_on','1')")
+        if GUARD_LAUNCH and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='guard_20261216'").fetchone():
+            row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
+            camp = json.loads(row[0]) if row else {}
+            camp.update(price_cap=0, magen_fee=36, magen_cap=180)  # approved 2026-12-16: $180 cap off; Spin Guard = $36 up front, number never over $180 ($216 max)
+            c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
+            c.execute("INSERT INTO settings(key,value) VALUES('guard_20261216','1')")
         rs = c.execute("SELECT value FROM settings WHERE key='referral_free_since'").fetchone()
         if rs:
             global REFERRAL_SINCE
@@ -1225,7 +1231,7 @@ def guess_email_block(campaign, max_tickets):
     url = f'{site}/?v=5'
     rp, xp = campaign.get('guess_range_prize') or '', campaign.get('guess_exact_prize') or ''
     rs = guess_ranges(max_tickets)
-    shield = (f"Plus the Maccabee Shield: ${int(campaign['magen_fee'])} up front and your number never costs more than ${int(campaign['magen_cap'])}."
+    shield = (f"Plus Spin Guard: ${int(campaign['magen_fee'])} up front and your number never costs more than ${int(campaign['magen_cap'])}."
               if magen_on(campaign) else '')
     text = (f"NEW: CALL YOUR NUMBER\nBefore you spin, pick your number AND your range. Do both, it's free!\nHit your exact number: {xp}\nLand in your range: {rp}\n"
             f"Free with every spin. {shield}\nCall it & spin: {url}")
@@ -1432,7 +1438,7 @@ def challenge_email(c, campaign, amb):
     wa_text = f"{campaign.get('share_text') or 'Spin the wheel and win a year of fine dining:'} {link}"
     wa = 'https://wa.me/?text=' + urllib.parse.quote(wa_text)
     subject = f"🏆 {first}, just {left} more ticket{'s' if left != 1 else ''} to {short}"
-    shield = (f"Tell them about the new Maccabee Shield: ${int(campaign['magen_fee'])} up front and their number never costs more than "
+    shield = (f"Tell them about the new Spin Guard: ${int(campaign['magen_fee'])} up front and their number never costs more than "
               f"${int(campaign['magen_cap'])}. No scary big numbers!") if magen_on(campaign) else ''
     tips = ['Post your link on your WhatsApp status today',
             'Send it to your family group and close friends',
@@ -1732,7 +1738,7 @@ HALF_PACKAGE = 'half'  # half-price spin offered right after a full-price spin
 HALF_OFFER_SECONDS = 90  # what the donor sees
 HALF_GRACE_SECONDS = 30  # slow connections
 HALF_CHECKOUT_SECONDS = 15 * 60  # time to finish the card form once they said yes
-PACKAGE_LABELS = {'referral': 'Referral reward', 'magen': 'Maccabee Shield', 'dreidel': 'Chanukah dreidel prize', 'half': 'Half price (50% off)', 'spin': 'Spin', 'chai': 'Fixed price $180', 'check': 'Check', 'cash': 'Cash'}
+PACKAGE_LABELS = {'referral': 'Referral reward', 'magen': 'Spin Guard', 'dreidel': 'Chanukah dreidel prize', 'half': 'Half price (50% off)', 'spin': 'Spin', 'chai': 'Fixed price $180', 'check': 'Check', 'cash': 'Cash'}
 OFFLINE_PACKAGES = ('check', 'cash')  # paid in person; recorded by staff, never charged or refunded through Stripe
 
 
@@ -1744,7 +1750,8 @@ def package_of(value):
 DREIDEL_STOP = True  # one-time: end the Chanukah dreidel on the live database when "Call your number" launches
 GUESS_LAUNCH = True  # one-time switch-on of "Call your number" on the live database (init_db)
 GUESS_RANGES = 6
-CAP_LAUNCH = True  # one-time: $180 price cap + referral free entries switched on, Maccabee Shield off, on the live database (init_db)
+GUARD_LAUNCH = True  # one-time 2026-12-16: price cap off, Spin Guard $36 / $180 on, on the live database (init_db)
+CAP_LAUNCH = True  # one-time: $180 price cap + referral free entries switched on, Spin Guard off, on the live database (init_db)
 
 
 def referral_free_since(c):
@@ -1859,7 +1866,7 @@ def magen_max(campaign, unit, max_tickets):
 def magen_auth_text(campaign, info):
     fee, top = int(campaign['magen_fee']) * 100, magen_max(campaign, info['unit_price_cents'], info['max_tickets'])
     return (f"I authorize {org_display(campaign)} to charge my payment method {money(fee)} plus the randomly assigned donation "
-            f"amount, capped at {money(int(campaign['magen_cap']) * 100)} (Maccabee Shield): between {money(fee + info['unit_price_cents'])} and {money(top)}.")
+            f"amount, capped at {money(int(campaign['magen_cap']) * 100)} (Spin Guard): between {money(fee + info['unit_price_cents'])} and {money(top)}.")
 
 
 def mailin_count(c, email, name, street, zip_code):

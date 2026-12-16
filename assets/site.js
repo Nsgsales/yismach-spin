@@ -17,8 +17,14 @@ const maxCents = () => state.maxCents || state.unit * state.max;
 /* price cap: no matter what you spin, the most you pay is the cap. The fixed-price option is pointless then, so it goes. */
 function fillCapLede() { $$('.capLede').forEach(e => { e.textContent = state.cap ? `, and never more than ${money(state.cap * state.unit)}` : ''; }); }
 function capSetup() {
-  const cap = state.cap, fixedOff = cap && cap * state.unit <= 18000;
-  $('capBtn').hidden = !cap;
+  const cap = state.cap, guard = !cap && magenOn(), fixedOff = (cap && cap * state.unit <= 18000) || guard;
+  $('capBtn').hidden = !cap && !guard;
+  $('capBtn').querySelector('.pb-gift').textContent = guard ? '🛡️' : '💥';
+  if (guard) {
+    const c = state.campaign, fee = c.magen_fee * 100, gcap = Math.min(c.magen_cap * 100, state.unit * state.max);
+    $('capH').textContent = `Spin Guard: your spin never goes over ${money(gcap)}`;
+    $('capS').textContent = `Add ${money(fee)} up front and the most you pay is ${money(fee + gcap)} total. Land on ${state.max}? You pay ${money(fee + gcap)}, not ${money(state.max * state.unit)}.`;
+  }
   if (cap) { $('capH').textContent = `The most you pay is ${money(cap * state.unit)}!`; $('capS').textContent = `No matter what you spin. Land on ${state.max}? You still pay just ${money(cap * state.unit)}.`; }
   $$('.p-or, .fixed-copy').forEach(e => { e.hidden = !!fixedOff; });
   const chai = document.querySelector('input[name="pkg"][value="chai"]');
@@ -45,10 +51,10 @@ function applyPkg() {
   if (p === 'magen') {
     const c = state.campaign, fee = c.magen_fee * 100, cap = Math.min(c.magen_cap * 100, state.unit * state.max), top = money(fee + cap);
     $('dreidelNote').hidden = true;
-    $('authLede').innerHTML = `<b>🛡️ Maccabee Shield:</b> you pay <b>${money(fee)}</b> plus the number you land on, but your number never costs more than <b>${money(cap)}</b>. Your card is authorized for up to <b>${top}</b>.`;
+    $('authLede').innerHTML = `<b>🛡️ Spin Guard:</b> you pay <b>${money(fee)}</b> plus the number you land on, but your number never costs more than <b>${money(cap)}</b>. Your card is authorized for up to <b>${top}</b>.`;
     $('authBox').innerHTML = `<div><span>Possible donation</span><strong>${money(fee + state.unit)} – ${top}</strong></div><div><span>You’re charged</span><strong>${money(fee)} + your number (max ${money(cap)})</strong></div>`;
     $('authText').textContent = `I authorize a charge of ${money(fee)} plus the randomly assigned donation amount, capped at ${money(cap)}: between ${money(fee + state.unit)} and ${top}.`;
-    go.textContent = 'Spin with the Shield';
+    go.textContent = 'Spin with Spin Guard';
     return;
   }
   const dn = $('dreidelNote'); dn.hidden = true;
@@ -623,7 +629,7 @@ function blitzNudge() {
 function renderCampaign(c) {
   state.campaign = c;
   document.querySelectorAll('[data-promo]').forEach(el => { el.hidden = !c.promo_active; });
-  promoPop(c); dreidelArrive(c); magenSetup(c); guessSetup(c);
+  promoPop(c); dreidelArrive(c); magenSetup(c); capSetup(); guessSetup(c);
   for (const k of ['presents', 'title', 'subtitle', 'intro', 'tagline', 'prize_title', 'prize_description', 'org_name']) setText(`[data-c="${k}"]`, c[k]);
   document.title = `${c.title} · ${c.org_name}`;
   // headline: one line per sentence, last line in gold italic
@@ -969,8 +975,8 @@ function reveal(d) {
   if (d.package === 'magen') {
     const full = d.number * state.unit, paid = Math.round(d.amount * 100);
     rb.hidden = false;
-    rb.innerHTML = full - paid >= 1000 ? `🛡️ <b>The Maccabee Shield saved you ${money(full - paid)}!</b> You landed on <b>#${d.number}</b> and paid <b>${d.amount_display}</b> instead of ${money(full)}.`
-      : `🛡️ <b>Maccabee Shield:</b> you landed on <b>#${d.number}</b>. Your donation: <b>${d.amount_display}</b>. Thank you!`;
+    rb.innerHTML = full - paid >= 1000 ? `🛡️ <b>Spin Guard saved you ${money(full - paid)}!</b> You landed on <b>#${d.number}</b> and paid <b>${d.amount_display}</b> instead of ${money(full)}.`
+      : `🛡️ <b>Spin Guard:</b> you landed on <b>#${d.number}</b>. Your donation: <b>${d.amount_display}</b>. Thank you!`;
   }
   if (d.package === 'half') {
     rb.hidden = false;
@@ -1284,3 +1290,5 @@ function magenSetup(c) {
   $('magenEx').textContent = money(fee + Math.min(ex * state.unit, cap));
   $('magenEx').previousSibling.textContent = `. Land on ${ex}? You pay `;
 }
+// The banner opens checkout with Spin Guard already picked
+$('capBtn').addEventListener('click', () => { if (state.cap || !magenOn()) return; const r = $('magenPkg').querySelector('input'); r.checked = true; applyPkg(); });

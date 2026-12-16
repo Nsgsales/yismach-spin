@@ -175,7 +175,7 @@ def rules_sections(camp, x):
             'Fixed-price option. Instead of a random amount, you may choose a flat donation of $180 for one entry. The entry still '
             'receives a random, unused entry number from the same pool and is treated exactly like every other entry in the drawing. '
             'The option you choose does not affect the odds of any entry.']),
-            *([f'Maccabee Shield. You may instead pay a flat ${int(camp["magen_fee"])} up front with your random-number donation; the amount for your '
+            *([f'Spin Guard. You may instead pay a flat ${int(camp["magen_fee"])} up front with your random-number donation; the amount for your '
                f'entry number is then capped at ${int(camp["magen_cap"])}, so your total donation is between ${int(camp["magen_fee"]) + 1} and '
                f'${int(camp["magen_fee"]) + min(int(camp["magen_cap"]), int(x["n"]))}. The entry receives a random, unused number from the same pool '
                f'and has the same chance of winning as every other entry.'] if core.magen_on(camp) else []),
