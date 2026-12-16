@@ -191,6 +191,24 @@ main,.hero,.nav{position:relative}
 .stage{position:relative;height:min(720px,78svh);min-height:440px}
 .three{position:absolute;inset:-6% -10% 0;z-index:2}
 .three canvas{display:block;width:100%!important;height:100%!important;outline:none;cursor:pointer}
+.three{cursor:pointer}
+.wstage{position:absolute;left:50%;top:50%;width:570px;height:400px;transform:translate(-50%,-50%)}
+.wstage svg{display:block}
+.wback{position:absolute;inset:0}
+.wwheel{position:absolute;left:0;top:0;width:380px;height:380px;filter:drop-shadow(0 14px 22px rgba(0,0,0,.65))}
+.wrim,.whub,.wface{position:absolute;inset:0}
+.wface{transform-origin:50% 50%;will-change:transform}
+.wface svg{display:block}
+.wflap{position:absolute;left:170px;top:-14px;width:40px;height:54px;transform-origin:50% 22%;filter:drop-shadow(0 3px 4px rgba(0,0,0,.6));z-index:2}
+.wb{fill:#ffeab0;animation:wbulb 1.6s ease-in-out infinite;animation-delay:calc(var(--i) * -.133s)}
+.spinning .wb{animation-duration:.45s;animation-delay:calc(var(--i) * -.0375s)}
+.won .wb{animation:wbflash .5s steps(2) infinite;animation-delay:0s}
+@keyframes wbulb{0%,100%{fill:#fff7dc;filter:drop-shadow(0 0 5px #ffd36e)}50%{fill:#8a6a2c;filter:none}}
+@keyframes wbflash{0%{fill:#fffbe8;filter:drop-shadow(0 0 7px #ffd36e)}100%{fill:#a17a30;filter:none}}
+.wrav{position:absolute;left:311px;top:108px;width:258px;height:290px;transform-origin:50% 100%;z-index:3;filter:drop-shadow(0 10px 12px rgba(0,0,0,.55))}
+.wrav img{position:absolute;inset:0;width:100%;height:100%}
+.wrav-arm{transform-origin:37.4% 22.5%}
+@media (prefers-reduced-motion:reduce){.wb,.spinning .wb,.won .wb{animation:none}}
 .stage-fallback{position:absolute;inset:0;display:grid;place-items:center}
 .stage-fallback img{width:220px;border-radius:50%;box-shadow:0 0 90px rgba(207,169,95,.45)}
 .spin-counter{position:absolute;left:0;right:0;bottom:0;margin:0;z-index:4;text-align:center;pointer-events:none;opacity:0;transform:translateY(10px) scale(.96);transition:opacity .35s ease,transform .35s ease;font:500 clamp(38px,4.2vw,56px)/1 var(--serif);font-variant-numeric:tabular-nums;letter-spacing:.02em}
