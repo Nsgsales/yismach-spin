@@ -209,6 +209,7 @@ main,.hero,.nav{position:relative}
 .wsign{position:absolute;left:132px;top:0;width:116px;height:50px;border-radius:12px;display:grid;place-items:center;z-index:4;
   background:#0b0a0d;border:3px solid #e2b45c;box-shadow:0 0 0 1px #6b4512,0 6px 16px rgba(0,0,0,.6),inset 0 0 14px rgba(255,200,110,.12);
   font:500 36px/1 var(--serif);color:#ffe3a3;text-shadow:0 0 10px rgba(255,200,110,.75);font-variant-numeric:tabular-nums}
+.wsign{opacity:0;transition:opacity .35s ease}.wsign.on{opacity:1}
 .wsign.locked{animation:wsign 1s ease-out;border-color:#fff0c2;box-shadow:0 0 0 1px #6b4512,0 0 26px rgba(255,210,120,.75)}
 @keyframes wsign{0%{transform:scale(1.25)}60%{transform:scale(.96)}100%{transform:none}}
 .spin-counter{display:none}

@@ -217,8 +217,8 @@ function celebrate() {
 }
 
 /* ───────────── 3D dreidel ───────────── */
-// Game-show prize wheel (replaced the 3D dreidel / Rav scene 12-16): gold stars, no numbers on the wheel itself.
-// Your number rolls in a lit sign above the pointer and stops on it. The Rav stands beside the wheel and pulls it round.
+// Game-show prize wheel (replaced the 3D dreidel / Rav scene 12-16): star wedges inside a ring of every number, always turning.
+// It stops with your number under the pointer, and the lit sign above it rolls and locks on the same number. The Rav stands beside the wheel and pulls it round.
 async function createDreidel(el) {
   const NS = 'http://www.w3.org/2000/svg', DW = 570, DH = 452;  // design size; the whole stage is scaled to fit
   const svg = (w, h, vb, html, cls) => `<svg class="${cls}" width="${w}" height="${h}" viewBox="${vb}" xmlns="${NS}">${html}</svg>`;
@@ -228,17 +228,29 @@ async function createDreidel(el) {
     <linearGradient id="wGoldV" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0c2"/><stop offset=".5" stop-color="#d8a24b"/><stop offset="1" stop-color="#8a5c1c"/></linearGradient>
     <radialGradient id="wShade" cx=".5" cy=".5" r=".5"><stop offset=".55" stop-color="rgba(0,0,0,0)"/><stop offset="1" stop-color="rgba(0,0,0,.38)"/></radialGradient>
     <radialGradient id="wShine" cx=".35" cy=".25" r=".6"><stop offset="0" stop-color="rgba(255,250,230,.22)"/><stop offset="1" stop-color="rgba(255,250,230,0)"/></radialGradient>
+    <radialGradient id="wRing" cx=".5" cy=".5" r=".5"><stop offset=".78" stop-color="#0b241a"/><stop offset="1" stop-color="#1c3a2c"/></radialGradient>
     <radialGradient id="wFloor" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="rgba(255,196,96,.45)"/><stop offset="1" stop-color="rgba(255,196,96,0)"/></radialGradient>
   </defs>`;
   const COLS = ['#100d12', '#7c1526', '#f3dca0', '#0f3d2d'], FACE = 170;
-  const WEDGES = 24;
-  function faceSvg() {
+  // inner star wedges, and an outer number ring like the old dreidel dial: a tick for every entry and a number every 10
+  const WEDGES = 24, RING = 136;
+  let count = 0;
+  function faceSvg(n) {
     let h = '';
     const step = 360 / WEDGES;
     for (let w = 0; w < WEDGES; w++) {
-      const a0 = w * step, a1 = a0 + step, [x0, y0] = pol(FACE, a0), [x1, y1] = pol(FACE, a1), col = COLS[w % 4];
-      h += `<path d="M0 0L${x0} ${y0}A${FACE} ${FACE} 0 0 1 ${x1} ${y1}Z" fill="${col}" stroke="#e9c578" stroke-width="1.1"/>`;
-      h += `<text transform="rotate(${a0 + step / 2}) translate(0 -128)" text-anchor="middle" dominant-baseline="central" font-size="21" fill="${col === '#f3dca0' ? '#7a4f16' : '#f2d084'}">★</text>`;
+      const a0 = w * step, a1 = a0 + step, [x0, y0] = pol(RING, a0), [x1, y1] = pol(RING, a1), col = COLS[w % 4];
+      h += `<path d="M0 0L${x0} ${y0}A${RING} ${RING} 0 0 1 ${x1} ${y1}Z" fill="${col}" stroke="#e9c578" stroke-width="1.1"/>`;
+      h += `<text transform="rotate(${a0 + step / 2}) translate(0 -100)" text-anchor="middle" dominant-baseline="central" font-size="17" fill="${col === '#f3dca0' ? '#7a4f16' : '#f2d084'}">★</text>`;
+    }
+    h += `<circle r="${(RING + FACE) / 2}" fill="none" stroke="url(#wRing)" stroke-width="${FACE - RING}"/>`;
+    h += `<circle r="${RING}" fill="none" stroke="#f2d084" stroke-width="2"/><circle r="${FACE - 1}" fill="none" stroke="#f2d084" stroke-width="1.5"/>`;
+    const nstep = 360 / n, every = n <= 400 ? 10 : Math.ceil(n / 360) * 10;
+    for (let k = 1; k <= n; k++) {
+      const a = (k - 0.5) * nstep, major = k % every === 0, mid = !major && k % 5 === 0;
+      const len = major ? 9 : mid ? 6 : 3.5, [x0, y0] = pol(FACE - 2, a), [x1, y1] = pol(FACE - 2 - len, a);
+      h += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${major ? '#ffe2a0' : 'rgba(236,210,154,.6)'}" stroke-width="${major ? 1.4 : .7}"/>`;
+      if (major) h += `<text transform="rotate(${a.toFixed(2)}) translate(0 -${RING + 11}) rotate(-90)" text-anchor="middle" dominant-baseline="central" font-family="Manrope, Arial, sans-serif" font-weight="800" font-size="10.5" fill="#f6dc9a">${k}</text>`;
     }
     return h + `<circle r="${FACE}" fill="url(#wShade)"/>`;
   }
@@ -259,14 +271,15 @@ async function createDreidel(el) {
     <div class="wrav" id="wRav"><img class="wrav-body" src="/assets/img/rav-body.webp" alt=""><img class="wrav-arm" id="wArm" src="/assets/img/rav-arm.webp" alt=""></div>
   </div>`;
   const stage = $('wStage'), face = $('wFace'), flap = $('wFlap'), ravEl = $('wRav'), arm = $('wArm');
-  face.innerHTML = svg(380, 380, '-200 -200 400 400', DEFS + faceSvg(), '');
+  function drawFace(n) { if (!n || n === count) return; count = n; face.innerHTML = svg(380, 380, '-200 -200 400 400', DEFS + faceSvg(n), ''); }
+  drawFace(360);
   function fit() { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; stage.style.transform = `translate(-50%,-50%) scale(${Math.min(w / DW, h / DH)})`; }
   new ResizeObserver(fit).observe(el); fit();
   await new Promise(r => { const i = ravEl.querySelector('img'); if (i.complete) r(); else { i.onload = r; i.onerror = r; setTimeout(r, 3000); } });
 
   // angle = clockwise wheel rotation in degrees; it always comes to rest with the pointer in the middle of a wedge
   const MAX_V = reduced ? 300 : 760;
-  let mode = 'idle', angle = -7.5, vel = 0, landing = null, onLanded = null, settleT = 0, flapA = 0, pull = null, cheer = 0;
+  let mode = 'idle', angle = 0, vel = 0, landing = null, onLanded = null, settleT = 0, flapA = 0, pull = null, cheer = 0;
   let lastSlot = 0, visible = true;
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe(el);
   const setMode = (m) => { mode = m; stage.classList.toggle('spinning', m === 'rev' || m === 'land'); stage.classList.toggle('won', m === 'settle' || m === 'revealed'); };
@@ -275,7 +288,7 @@ async function createDreidel(el) {
     requestAnimationFrame(loop);
     const dt = Math.min((now - last) / 1000, 0.05), t = now / 1000; last = now;
     if (!visible && mode === 'idle') return;
-    if (mode === 'idle') { vel += ((reduced ? 0 : 7) - vel) * Math.min(1, dt * 1.5); angle += vel * dt; }
+    if (mode === 'idle') { vel += ((reduced ? 2 : 16) - vel) * Math.min(1, dt * 1.5); angle += vel * dt; }
     else if (mode === 'rev') { vel += (MAX_V - vel) * Math.min(1, dt * 2.4); angle += vel * dt; }
     else if (mode === 'land') {
       const p = Math.min(1, (now - landing.start) / landing.dur), e = 1 - Math.pow(1 - p, 3), prev = angle;
@@ -283,7 +296,7 @@ async function createDreidel(el) {
       if (p >= 1) { angle = landing.to; vel = 0; setMode('settle'); settleT = 0; }
     } else if (mode === 'settle') { settleT += dt; if (settleT > 0.7) { setMode('revealed'); cheer = 1; onLanded && onLanded(); onLanded = null; } }
     // the flapper clicks over every peg (one per wedge)
-    const slot = Math.floor(angle / (360 / WEDGES));
+    const slot = Math.floor(angle / (3600 / Math.max(count, 1)));
     if (slot !== lastSlot) { lastSlot = slot; if (mode !== 'idle') { flapA = Math.min(26, 10 + vel / 40); if (mode === 'land' && vel < 500) sound.tick(); } }
     flapA *= Math.exp(-dt * (mode === 'land' ? 14 : 20));
     face.style.transform = `rotate(${angle.toFixed(3)}deg)`;
@@ -308,7 +321,7 @@ async function createDreidel(el) {
     rev() { setMode('rev'); pull = performance.now(); sound.whoosh(); },
     land(number) {
       return new Promise((resolve) => {
-        const v0 = Math.max(vel, 200), want = -((number % WEDGES) + 0.5) * 360 / WEDGES;
+        const v0 = Math.max(vel, 200), want = -((number - 0.5) * 360 / Math.max(count, 1));
         const durGuess = reduced ? 900 : 4600;
         let to = angle + v0 * (durGuess / 1000) / 3;
         to += (((want - to) % 360) + 360) % 360;
@@ -318,7 +331,7 @@ async function createDreidel(el) {
     },
     abort() { setMode('idle'); landing = null; pull = null; },
     idle() { setMode('idle'); landing = null; },
-    setCount() {},
+    setCount(n) { drawFace(n); },
   };
 }
 
