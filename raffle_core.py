@@ -386,6 +386,12 @@ def init_db(path):
             camp.update(promo_get=3)  # changed 12-17 1 PM: buy 2 get 3 free (5 for the price of 2), same end time and 30-free limit
             c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
             c.execute("INSERT INTO settings(key,value) VALUES('promo3_20261217','1')")
+        if GUARD_OFF and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='guard_off_20261217'").fetchone():
+            row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
+            camp = json.loads(row[0]) if row else {}
+            camp.update(magen_fee=0)  # approved 12-17: Spin Guard off (no price cap either: numbers pay $1-$360, or fixed $180)
+            c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
+            c.execute("INSERT INTO settings(key,value) VALUES('guard_off_20261217','1')")
         rs = c.execute("SELECT value FROM settings WHERE key='referral_free_since'").fetchone()
         if rs:
             global REFERRAL_SINCE
@@ -1821,6 +1827,7 @@ DREIDEL_STOP = True  # one-time: end the Chanukah dreidel on the live database w
 GUESS_LAUNCH = True  # one-time switch-on of "Call your number" on the live database (init_db)
 GUESS_RANGES = 6
 PROMO4_LAUNCH = ('2026-12-17T12:45', '2026-12-17T14:00')  # one-time 12-17: buy 2 get 4 free (first 30 free) until 2 PM, on the live database (init_db)
+GUARD_OFF = True  # one-time 12-17: Spin Guard off on the live database (init_db)
 GUARD_LAUNCH = True  # one-time 2026-12-16: price cap off, Spin Guard $36 / $180 on, on the live database (init_db)
 CAP_LAUNCH = True  # one-time: $180 price cap + referral free entries switched on, Spin Guard off, on the live database (init_db)
 

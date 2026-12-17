@@ -35,6 +35,7 @@ def no_promo(monkeypatch):
     monkeypatch.setattr(core, 'CAP_LAUNCH', False)
     monkeypatch.setattr(core, 'GUARD_LAUNCH', False)
     monkeypatch.setattr(core, 'PROMO4_LAUNCH', None)
+    monkeypatch.setattr(core, 'GUARD_OFF', False)
     monkeypatch.setattr(core, 'REFERRAL_SINCE', '')
 
 
@@ -1614,3 +1615,14 @@ def test_no_half_price_offer_during_multi_free_promo():
     assert core.half_active(camp) is False
     assert core.half_active({**camp, 'promo_get': 1}) is True
     assert core.half_active({**camp, 'promo_end': (now - timedelta(minutes=1)).strftime('%Y-%m-%dT%H:%M')}) is True
+
+
+def test_guard_off_switch(client, make, tmp_path, monkeypatch):
+    spin(client, email='x@example.com')
+    monkeypatch.setattr(core, 'GUARD_LAUNCH', True)
+    monkeypatch.setattr(core, 'GUARD_OFF', True)
+    c2 = make(tmp_path / 'r.sqlite').test_client()
+    camp = c2.get('/api/campaign').json['campaign']
+    assert camp['magen_fee'] == 0 and camp['price_cap'] == 0
+    assert spin(c2, email='g@example.com', package='magen').status_code != 200 or spin(c2, email='h@example.com', package='magen').json.get('package') != 'magen'
+    assert 'Spin Guard' not in json.dumps(c2.get('/api/legal').json)
