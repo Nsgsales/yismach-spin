@@ -86,6 +86,7 @@ DEFAULT_CAMPAIGN = {
     "sales_paused": False,
     # Buy 2 get 1 free: during this window (New York time) every 2 paid online entries earn a free bonus entry.
     "promo_start": "2026-12-01T09:30", "promo_end": "2026-12-02T10:00", "promo_buy": 2,  # buy N paid, get 1 free
+    "promo_get": 1, "promo_free_cap": 0,  # free entries per N bought; most free entries the whole promotion gives out (0 = no limit)
     "guess_enabled": False,  # "Call your number": a free guess with every online spin (gift-card prizes)
     "guess_range_prize": "$25 Gourmet Glatt gift card", "guess_exact_prize": "$250 Gourmet Glatt gift card",
     "price_cap": 0,  # the most any spin costs, in dollars: numbers above it pay the cap (0 = off)
@@ -135,7 +136,7 @@ DEFAULT_CAMPAIGN = {
 
 PUBLIC_CAMPAIGN_KEYS = ["org_name", "presents", "title", "subtitle", "headline", "intro", "tagline", "prize_title",
                         "prize_description", "dining_each", "prize_items", "progress_min", "prize_image", "reveal_image", "reveal_caption", "hero_images", "hero_source", "referral_enabled", "referral_threshold", "referral_reward", "referral_terms", "music_source", "music_autostart", "music_youtube", "music_title", "music_url", "restaurants", "transport", "winners", "drawing_date",
-                        "start_at", "end_at", "promo_start", "promo_end", "promo_buy", "guess_enabled", "guess_range_prize", "guess_exact_prize", "price_cap", "referral_free_every", "magen_fee", "magen_cap", "half_start", "half_end", "blitz_start", "blitz_end", "dreidel_start", "dreidel_end", "prizes_confirmed", "share_text",
+                        "start_at", "end_at", "promo_start", "promo_end", "promo_buy", "promo_get", "promo_free_cap", "guess_enabled", "guess_range_prize", "guess_exact_prize", "price_cap", "referral_free_every", "magen_fee", "magen_cap", "half_start", "half_end", "blitz_start", "blitz_end", "dreidel_start", "dreidel_end", "prizes_confirmed", "share_text",
                         "org_legal_name", "org_nonprofit_status", "org_ein", "org_address", "org_email", "org_phone",
                         "campaign_purpose", "campaign_number", "rules_version", "free_entry_enabled", "min_age",
                         "eligible_regions", "entries_per_person", "mailin_per_person", "prize_arv", "winner_info", "drawing_method"]
@@ -373,6 +374,12 @@ def init_db(path):
             camp.update(price_cap=0, magen_fee=36, magen_cap=180)  # approved 2026-12-16: $180 cap off; Spin Guard = $36 up front, number never over $180 ($216 max)
             c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
             c.execute("INSERT INTO settings(key,value) VALUES('guard_20261216','1')")
+        if PROMO4_LAUNCH and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='promo4_20261217'").fetchone():
+            row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
+            camp = json.loads(row[0]) if row else {}
+            camp.update(promo_buy=2, promo_get=4, promo_free_cap=30, promo_start=PROMO4_LAUNCH[0], promo_end=PROMO4_LAUNCH[1])  # approved 12-17: buy 2 get 4, first 30 free only
+            c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
+            c.execute("INSERT INTO settings(key,value) VALUES('promo4_20261217','1')")
         rs = c.execute("SELECT value FROM settings WHERE key='referral_free_since'").fetchone()
         if rs:
             global REFERRAL_SINCE
@@ -949,8 +956,32 @@ def promo_buy(campaign):
         return 2
 
 
+def promo_get(campaign):
+    """How many free bonus entries each group of promo_buy paid spins earns."""
+    try:
+        return min(max(int(campaign.get('promo_get') or 1), 1), 10)
+    except (TypeError, ValueError):
+        return 1
+
+
+def promo_free_cap(campaign):
+    try:
+        return max(int(campaign.get('promo_free_cap') or 0), 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def promo_free_left(c, campaign):
+    """Free bonus entries still available in the running promotion (None = no limit, 0 = all claimed)."""
+    cap, w = promo_free_cap(campaign), promo_window(campaign)
+    if not cap or not w:
+        return None
+    given = c.execute("SELECT COUNT(*) FROM entries WHERE package=? AND created>=? AND created<?", (BONUS_PACKAGE, *w)).fetchone()[0]
+    return max(cap - given, 0)
+
+
 def promo_label(campaign):
-    return f'buy {promo_buy(campaign)}, get 1 free'
+    return f'buy {promo_buy(campaign)}, get {promo_get(campaign)} free'
 
 
 def promo_paid(c, campaign, email):
@@ -969,7 +1000,9 @@ def bonus_owed(c, campaign, email):
         return 0
     given = c.execute("SELECT COUNT(*) FROM entries WHERE package=? AND lower(email)=lower(?) AND created>=?",
                       (BONUS_PACKAGE, email, w[0])).fetchone()[0]
-    return max(promo_paid(c, campaign, email) // promo_buy(campaign) - given, 0)
+    owed = max(promo_paid(c, campaign, email) // promo_buy(campaign) * promo_get(campaign) - given, 0)
+    left = promo_free_left(c, campaign)
+    return owed if left is None else min(owed, left)
 
 
 def purchase_group(c, entry):
@@ -1781,6 +1814,7 @@ def package_of(value):
 DREIDEL_STOP = True  # one-time: end the Chanukah dreidel on the live database when "Call your number" launches
 GUESS_LAUNCH = True  # one-time switch-on of "Call your number" on the live database (init_db)
 GUESS_RANGES = 6
+PROMO4_LAUNCH = ('2026-12-17T12:45', '2026-12-17T14:00')  # one-time 12-17: buy 2 get 4 free (first 30 free) until 2 PM, on the live database (init_db)
 GUARD_LAUNCH = True  # one-time 2026-12-16: price cap off, Spin Guard $36 / $180 on, on the live database (init_db)
 CAP_LAUNCH = True  # one-time: $180 price cap + referral free entries switched on, Spin Guard off, on the live database (init_db)
 
@@ -2016,7 +2050,7 @@ def validate_campaign(data, current):
     for k in ('referral_reward', 'referral_terms'):
         if k in data:
             out[k] = str(data[k] or '').strip()[:600]
-    for k, lo, hi in (('min_age', 13, 99), ('entries_per_person', 0, 1000), ('promo_buy', 1, 10), ('magen_fee', 0, 360), ('magen_cap', 1, 360), ('price_cap', 0, 100000), ('referral_free_every', 0, 50), ('mailin_per_person', 0, 1000), ('claim_days', 1, 365), ('referral_threshold', 1, 360), ('progress_min', 0, 5000)):
+    for k, lo, hi in (('min_age', 13, 99), ('entries_per_person', 0, 1000), ('promo_buy', 1, 10), ('promo_get', 1, 10), ('promo_free_cap', 0, 360), ('magen_fee', 0, 360), ('magen_cap', 1, 360), ('price_cap', 0, 100000), ('referral_free_every', 0, 50), ('mailin_per_person', 0, 1000), ('claim_days', 1, 365), ('referral_threshold', 1, 360), ('progress_min', 0, 5000)):
         if k in data:
             try:
                 v = int(data[k])

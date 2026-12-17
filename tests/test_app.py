@@ -34,6 +34,7 @@ def no_promo(monkeypatch):
     monkeypatch.setattr(core, 'GUESS_ENDED', '')
     monkeypatch.setattr(core, 'CAP_LAUNCH', False)
     monkeypatch.setattr(core, 'GUARD_LAUNCH', False)
+    monkeypatch.setattr(core, 'PROMO4_LAUNCH', None)
     monkeypatch.setattr(core, 'REFERRAL_SINCE', '')
 
 
@@ -910,7 +911,7 @@ def test_buy_two_get_one_free(client, admin):
                                            'promo_end': (now + timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M')}, headers=ADMIN)
     assert client.get('/api/campaign').json['campaign']['promo_active'] is True
     r1 = spin(client, email='b@example.com')
-    assert r1.json['bonus'] == [] and r1.json['promo'] == {'active': True, 'buy': 2, 'one_more': True}
+    assert r1.json['bonus'] == [] and r1.json['promo'] == {'active': True, 'buy': 2, 'get': 1, 'one_more': True}
     spin(client, email='other@example.com')  # someone else's purchase doesn't count
     r2 = spin(client, email='B@example.com', package='chai')
     assert len(r2.json['bonus']) == 1 and r2.json['promo']['one_more'] is False
@@ -940,7 +941,7 @@ def test_buy_one_get_one_free(client, admin):
                                            'promo_end': (now + timedelta(minutes=55)).strftime('%Y-%m-%dT%H:%M')}, headers=ADMIN)
     assert client.get('/api/campaign').json['campaign']['promo_buy'] == 1
     r1 = spin(client, email='g@example.com').json
-    assert len(r1['bonus']) == 1 and r1['promo'] == {'active': True, 'buy': 1, 'one_more': False}
+    assert len(r1['bonus']) == 1 and r1['promo'] == {'active': True, 'buy': 1, 'get': 1, 'one_more': False}
     assert len(spin(client, email='g@example.com', package='chai').json['bonus']) == 1
     c = admin.get('/api/admin').json['entries']
     assert sum(e['package'] == 'bonus' for e in c) == 2
@@ -1579,3 +1580,27 @@ def test_ambassador_notice_shares_buyer_contact(monkeypatch):
     rows[0]['phone'] = ''
     body = core.ambassador_notice(None, amb, rows, camp)[3]
     assert 'sms:' not in body and 'mailto:dovid@example.com' in body
+
+
+def test_buy_two_get_four_free_limited_to_first_six(client, admin):
+    from datetime import datetime, timedelta
+    now = datetime.now(core.TZ)
+    admin.put('/api/admin/campaign', json={'promo_buy': 2, 'promo_get': 4, 'promo_free_cap': 6,
+                                           'promo_start': (now - timedelta(minutes=5)).strftime('%Y-%m-%dT%H:%M'),
+                                           'promo_end': (now + timedelta(minutes=55)).strftime('%Y-%m-%dT%H:%M')}, headers=ADMIN)
+    camp = client.get('/api/campaign').json['campaign']
+    assert camp['promo_get'] == 4 and camp['promo_free_cap'] == 6 and camp['promo_free_left'] == 6
+    rules = json.dumps(client.get('/api/legal').json)
+    assert 'Bonus-entry promotion' in rules and 'first 6' in rules
+    r1 = spin(client, email='a@example.com').json
+    assert r1['bonus'] == [] and r1['promo'] == {'active': True, 'buy': 2, 'get': 4, 'one_more': True}
+    r2 = spin(client, email='a@example.com').json
+    assert len(r2['bonus']) == 4 and len(set(r2['bonus']) | {r1['number'], r2['number']}) == 6
+    assert client.get('/api/status').json['promo_free_left'] == 2
+    spin(client, email='b@example.com'); r = spin(client, email='b@example.com').json
+    assert len(r['bonus']) == 2  # only 2 of the 6 free entries were left
+    assert client.get('/api/status').json['promo_free_left'] == 0
+    spin(client, email='c@example.com'); assert spin(client, email='c@example.com').json['bonus'] == []
+    entries = admin.get('/api/admin').json['entries']
+    assert sum(e['package'] == 'bonus' for e in entries) == 6
+    assert any(e['package_label'] == 'Bonus: free entry (Buy 2, get 4 free)' for e in entries if e['package'] == 'bonus')

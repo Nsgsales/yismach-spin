@@ -113,6 +113,25 @@ def dreidel_rules(camp):
             f'Using multiple email addresses or identities to spin again voids the prizes and entries involved.']
 
 
+def promo_rules(camp):
+    """Official Rules paragraph for a buy-N-get-free promotion, shown from when it is scheduled until it ends."""
+    try:
+        end = datetime.fromisoformat(camp['promo_end']).replace(tzinfo=core.TZ)
+        datetime.fromisoformat(camp['promo_start'])
+    except (KeyError, TypeError, ValueError):
+        return []
+    if end <= datetime.now(core.TZ):
+        return []
+    buy, get, cap = core.promo_buy(camp), core.promo_get(camp), core.promo_free_cap(camp)
+    return [f'(f) Bonus-entry promotion. From {fmt_dt(camp["promo_start"])} to {fmt_dt(camp["promo_end"])}, for every {buy} paid online '
+            f'entr{"y" if buy == 1 else "ies"} a person makes, they automatically receive {get} free bonus entr{"y" if get == 1 else "ies"}, each with a random, '
+            f'unused number from the same pool, confirmed by email. '
+            + (f'Bonus entries are limited to the first {cap} given out during the promotion, in the order the qualifying entries are completed; '
+               f'once they are gone, the promotion ends. ' if cap else '')
+            + 'Bonus entries are subject to the per-person limit, have no cash value, are not transferable, are not issued once all entries '
+            'have been issued, and are treated exactly like every other entry in the drawing.']
+
+
 def guess_rules(camp, x):
     """Official Rules paragraph for "Call your number", shown while it is on."""
     on = core.guess_on(camp)
@@ -182,6 +201,7 @@ def rules_sections(camp, x):
             ('(b) Free entry. ' + ' '.join(free_entry_steps(x))) if free else '(b) [[Free entry method to be confirmed by counsel.]]',
             limit,
             *dreidel_rules(camp),
+            *promo_rules(camp),
             *guess_rules(camp, x),
             *([f'(e) Share-link free entries. Every entrant receives a personal share link. For every {x["every"]} paid online entries made '
                f'through a person\'s link by other people, the link owner automatically receives one free entry, with a random, unused '

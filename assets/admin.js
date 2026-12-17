@@ -231,6 +231,8 @@
         <label>Entries open<input type="datetime-local" data-k="start_at"></label>
         <label>Entries close<input type="datetime-local" data-k="end_at"></label>
         <label>Free-entry promo: buy how many to get 1 free<input type="number" min="1" max="10" data-k="promo_buy"><p class="help">2 = buy 2 get 1 free. 1 = buy 1 get 1 free.</p></label>
+        <label>Free-entry promo: how many free<input type="number" min="1" max="10" data-k="promo_get"><p class="help">Free entries for each group bought: buy 2 (above) + 4 here = buy 2 get 4 free.</p></label>
+        <label>Free-entry promo: most free entries in total<input type="number" min="0" max="360" data-k="promo_free_cap"><p class="help">The promotion stops giving free entries after this many (0 = no limit).</p></label>
         <label>Free-entry promo: starts<input type="datetime-local" data-k="promo_start"><p class="help">Every paid online entry (or every 2, per the setting above) in this window earns a free bonus entry. Clear both to turn it off.</p></label>
         <label>Free-entry promo: ends<input type="datetime-local" data-k="promo_end"></label>
         <label class="check" style="margin-top:6px"><input type="checkbox" data-k="guess_enabled"> “Call your number”: free guess with every spin (pick a range, or an exact number)</label>
@@ -335,7 +337,7 @@
     body.prize_image = imgVal('prize_image'); body.reveal_image = imgVal('reveal_image'); body.hero_images = [0,1,2,3,4,5,6,7].map(i => imgVal(`hs:${i}`)).filter(Boolean); body.prize_items = $('prizeItemsF').value.split('\n'); transport.logo = imgVal('t:logo'); transport.image = imgVal('t:image');
     body.transport = transport; body.restaurants = S.rest; body.music_url = S.musicUrl || ''; body.winners = parseInt(body.winners, 10) || 1;
     body.unit_price_cents = Math.round(parseFloat($('unitPrice').value) * 100);
-    for (const k of ['min_age', 'entries_per_person', 'mailin_per_person', 'promo_buy', 'price_cap', 'referral_free_every', 'magen_fee', 'magen_cap', 'claim_days', 'referral_threshold', 'progress_min']) { body[k] = parseInt(body[k], 10); if (Number.isNaN(body[k])) delete body[k]; }
+    for (const k of ['min_age', 'entries_per_person', 'mailin_per_person', 'promo_buy', 'promo_get', 'promo_free_cap', 'price_cap', 'referral_free_every', 'magen_fee', 'magen_cap', 'claim_days', 'referral_threshold', 'progress_min']) { body[k] = parseInt(body[k], 10); if (Number.isNaN(body[k])) delete body[k]; }
     try {
       const newMax = parseInt($('maxTickets').value, 10);
       if (newMax !== S.maxLoaded) await api('/api/admin/settings', { method: 'POST', body: { max_tickets: newMax } });

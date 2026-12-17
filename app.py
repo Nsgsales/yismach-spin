@@ -112,6 +112,7 @@ def create_app(db_path=None):
         s['bogo_until'] = core.bogo_until(core.get_campaign(c)) if s['bogo_active'] else ''
         s['dreidel_active'] = bool(core.dreidel_window(core.get_campaign(c)))
         s['guess_active'] = core.guess_on(core.get_campaign(c))
+        s['promo_free_left'] = core.promo_free_left(c, core.get_campaign(c))
         return s
 
     @app.get('/api/status')
@@ -197,6 +198,7 @@ def create_app(db_path=None):
             w = core.promo_window(camp)
             data['promo_active'] = bool(w)
             data['promo_ends_at'] = w[1].replace(' ', 'T') + 'Z' if w else None
+            data['promo_free_left'] = core.promo_free_left(c, camp)
             data['half_active'] = core.half_active(camp)
             bw = core.blitz_window(camp)
             data['blitz_active'] = bool(bw)
@@ -451,7 +453,7 @@ def create_app(db_path=None):
                            confirmation=', '.join(core.confirmation_code(e['number']) for e in group), authorization_id=entry['authorization_id'],
                            payment_status=entry['status'], payment_mode=core.PAYMENT_MODE, simulated=not is_stripe, processor=gateway.name,
                            email_status=entry_email_status(entry['id']), title=camp['title'],
-                           bonus=bonus, guess=guess, promo=dict(active=promo, buy=core.promo_buy(camp), one_more=promo and core.promo_buy(camp) > 1 and paid_today % core.promo_buy(camp) == core.promo_buy(camp) - 1),
+                           bonus=bonus, guess=guess, promo=dict(active=promo, buy=core.promo_buy(camp), get=core.promo_get(camp), one_more=promo and core.promo_buy(camp) > 1 and paid_today % core.promo_buy(camp) == core.promo_buy(camp) - 1),
                            half_offer=offer or None, blitz=entry['package'] == 'spin' and entry['amount_cents'] < core.capped(camp, entry['number']) * int(camp['unit_price_cents']),
                            full_number_amount=core.money(core.capped(camp, entry['number']) * int(camp['unit_price_cents'])),
                            capped=entry['package'] in ('spin', 'half') and core.capped(camp, entry['number']) < entry['number'],

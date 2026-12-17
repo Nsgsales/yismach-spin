@@ -548,16 +548,28 @@ function promoPop(c) {
   state.blitz = !!c.blitz_active;
   state.promoBuy = c.promo_buy || 2;
   let t = PROMO_TEXT[c.blitz_active ? 'blitz' : state.promoBuy === 1 ? 'bogo' : 'b2g1'];
+  const get = c.promo_get || 1, buy = state.promoBuy, left = c.promo_free_left;
+  state.promoGet = get;
+  if (!c.blitz_active && get > 1) {  // big multi-entry deal, e.g. buy 2 get 4 free, usually with a limited number of free entries
+    let u = '';
+    try { u = new Date(c.promo_ends_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }).replace(':00', ''); } catch (e) { /* old browser */ }
+    const when = u ? `Until ${u} only` : 'Limited time', times = buy === 1 ? 'once' : buy === 2 ? 'twice' : `${buy} times`;
+    const lim = c.promo_free_cap ? ` · <b><span data-free-left>${left ?? c.promo_free_cap}</span> of ${c.promo_free_cap} free entries left</b>` : '';
+    t = { gift: '🔥', h: `Buy ${buy}, get ${get} FREE`, s: when, k: when, hh: `Buy ${buy},<br><em>get ${get} FREE</em>`,
+      p: `Spin ${times} and we add <b>${get} more entries free</b>, automatically. ${buy + get} chances to win for the price of ${buy}.` + (c.promo_free_cap ? `<br>Only the first <b>${c.promo_free_cap}</b> free entries: <b><span data-free-left>${left ?? c.promo_free_cap}</span> left</b>.` : ''),
+      note: `🔥 <b>${when}:</b> buy ${buy}, get ${get} entries free. Added automatically after your ${buy === 1 ? 'spin' : buy === 2 ? '2nd' : buy + 'th'}` + (lim ? `${lim}.` : '.') };
+  }
   if (t === PROMO_TEXT.bogo && c.promo_ends_at) {  // say when it ends: "Today until 4 PM only"
     let u = '';
     try { u = new Date(c.promo_ends_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }).replace(':00', ''); } catch (e) { /* old browser */ }
     if (u) { const w = `Today until ${u} only`; t = { ...t, s: w, k: w, note: t.note.replace('Today only', w) }; }
   }
-  $('pbGift').textContent = t.gift; $('pbH').textContent = t.h; $('pbS').textContent = t.s;
+  $('pbGift').textContent = t.gift; $('pbH').textContent = t.h; $('pbS').innerHTML = t.s + (!c.blitz_active && get > 1 && c.promo_free_cap ? ` · <b><span data-free-left>${left ?? c.promo_free_cap}</span> free left</b>` : '');
   $('ppGift').textContent = t.gift; $('ppK').textContent = t.k; $('pp-h').innerHTML = t.hh; $('ppP').innerHTML = t.p; $('promoNote').innerHTML = t.note;
   const noClock = !c.blitz_active && state.promoBuy === 1;  // buy 1 get 1: no countdown shown
   $('ppClock').style.display = noClock ? 'none' : ''; $('pbLeft').style.display = noClock ? 'none' : '';
   $('ppGoT').textContent = 'Spin now'; state.nudge = false;
+  if (c.promo_active && c.promo_free_left === 0 && !c.blitz_active) c = { ...c, promo_active: false };  // all the free entries are claimed
   $$('[data-promo]').forEach(el => { el.hidden = !(c.promo_active || c.blitz_active); });
   const endIso = c.blitz_active ? c.blitz_ends_at : c.promo_ends_at;
   const end = endIso ? Date.parse(endIso) : 0;
@@ -675,6 +687,10 @@ function renderCampaign(c) {
 
 function renderStatus(s) {
   state.processor = s.processor || 'simulated';
+  if (state.campaign && 'promo_free_left' in s && s.promo_free_left !== state.campaign.promo_free_left) {  // live count of free entries left
+    state.campaign.promo_free_left = s.promo_free_left;
+    if (s.promo_free_left === 0) promoPop(state.campaign); else $$('[data-free-left]').forEach(el => { el.textContent = s.promo_free_left; });
+  }
   if (state.campaign && 'blitz_active' in s && !!s.blitz_active !== !!state.blitz) {
     state.campaign.blitz_active = s.blitz_active; state.campaign.blitz_ends_at = s.blitz_ends_at; promoPop(state.campaign); applyPkg();
   }
@@ -946,8 +962,9 @@ function reveal(d) {
   } else { st.classList.add('warn'); st.textContent = 'Your number is held, but the payment didn’t go through. Our team will contact you to complete it.'; }
   const rb = $('rBonus'), bonus = d.bonus || [];
   rb.hidden = !(bonus.length || (d.promo && d.promo.one_more));
-  rb.innerHTML = bonus.length ? `🎁 <b>Bonus!</b> Buy ${(d.promo && d.promo.buy) || 2}, get 1 free: you also got entry <b>#${bonus.join(' & #')}</b>, free. It’s in your email too.`
-    : '🎁 <b>Spin once more</b> and get a 3rd entry <b>FREE</b>!';
+  const pg = (d.promo && d.promo.get) || 1;
+  rb.innerHTML = bonus.length ? `🎁 <b>Bonus!</b> Buy ${(d.promo && d.promo.buy) || 2}, get ${pg} free: you also got ${bonus.length > 1 ? 'entries' : 'entry'} <b>#${bonus.join(' & #')}</b>, free. ${bonus.length > 1 ? 'They’re' : 'It’s'} in your email too.`
+    : pg > 1 ? `🔥 <b>Spin once more</b> and get <b>${pg} more entries FREE</b>!` : '🎁 <b>Spin once more</b> and get a 3rd entry <b>FREE</b>!';
   if (d.blitz) {
     rb.hidden = false;
     rb.innerHTML = `⚡ <b>Half price!</b> You landed on <b>#${d.number}</b> and paid just <b>${d.amount_display}</b> instead of ${d.full_number_amount}.` + (bonus.length ? `<br>🎁 <b>Bonus!</b> You also got entry <b>#${bonus.join(' & #')}</b>, free.` : '');
