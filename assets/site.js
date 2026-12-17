@@ -17,7 +17,7 @@ const maxCents = () => state.maxCents || state.unit * state.max;
 /* price cap: no matter what you spin, the most you pay is the cap. The fixed-price option is pointless then, so it goes. */
 function fillCapLede() { $$('.capLede').forEach(e => { e.textContent = state.cap ? `, and never more than ${money(state.cap * state.unit)}` : ''; }); }
 function capSetup() {
-  const cap = state.cap, guard = !cap && magenOn(), fixedOff = (cap && cap * state.unit <= 18000) || guard;
+  const cap = state.cap, guard = !cap && magenOn(), fixedOff = (cap && cap * state.unit <= 18000);
   $('capBtn').hidden = !cap && !guard;
   $('capBtn').querySelector('.pb-gift').textContent = guard ? '🛡️' : '💥';
   if (guard) {
@@ -220,115 +220,238 @@ function celebrate() {
 // Game-show prize wheel (replaced the 3D dreidel / Rav scene 12-16): a dark centre inside a ring of every number, always turning.
 // It stops with your number under the pointer, and the lit sign above it rolls and locks on the same number. The Rav stands beside the wheel and pulls it round.
 async function createDreidel(el) {
-  const NS = 'http://www.w3.org/2000/svg', DW = 570, DH = 452;  // design size; the whole stage is scaled to fit
-  const svg = (w, h, vb, html, cls) => `<svg class="${cls}" width="${w}" height="${h}" viewBox="${vb}" xmlns="${NS}">${html}</svg>`;
-  const pol = (r, deg) => { const a = deg * Math.PI / 180; return [+(r * Math.sin(a)).toFixed(2), +(-r * Math.cos(a)).toFixed(2)]; };
-  const DEFS = `<defs>
-    <linearGradient id="wGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2c6"/><stop offset=".35" stop-color="#e6b65e"/><stop offset=".65" stop-color="#a87526"/><stop offset="1" stop-color="#f6d98f"/></linearGradient>
-    <linearGradient id="wGoldV" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0c2"/><stop offset=".5" stop-color="#d8a24b"/><stop offset="1" stop-color="#8a5c1c"/></linearGradient>
-    <radialGradient id="wShade" cx=".5" cy=".5" r=".5"><stop offset=".55" stop-color="rgba(0,0,0,0)"/><stop offset="1" stop-color="rgba(0,0,0,.38)"/></radialGradient>
-    <radialGradient id="wShine" cx=".35" cy=".25" r=".6"><stop offset="0" stop-color="rgba(255,250,230,.22)"/><stop offset="1" stop-color="rgba(255,250,230,0)"/></radialGradient>
-    <radialGradient id="wCenter" cx=".5" cy=".42" r=".6"><stop offset="0" stop-color="#231c14"/><stop offset="1" stop-color="#07060a"/></radialGradient>
-    <radialGradient id="wRing" cx=".5" cy=".5" r=".5"><stop offset=".62" stop-color="#0b241a"/><stop offset="1" stop-color="#1c3a2c"/></radialGradient>
-    <radialGradient id="wFloor" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="rgba(255,196,96,.45)"/><stop offset="1" stop-color="rgba(255,196,96,0)"/></radialGradient>
-  </defs>`;
-  const FACE = 170;
-  // a plain dark gold-trimmed centre, and a wide ring of numbers like the old dreidel dial: a tick for every entry, a number every 10
-  const RING = 108;
-  let count = 0;
-  function faceSvg(n) {
-    let h = `<circle r="${FACE}" fill="url(#wCenter)"/>`;
-    h += `<circle r="${(RING + FACE) / 2}" fill="none" stroke="url(#wRing)" stroke-width="${FACE - RING}"/>`;
-    for (const r of [RING, RING - 8, 52]) h += `<circle r="${r}" fill="none" stroke="#e9c578" stroke-opacity="${r === RING ? 1 : .35}" stroke-width="${r === RING ? 2 : 1}"/>`;
-    h += `<circle r="${FACE - 1}" fill="none" stroke="#f2d084" stroke-width="1.5"/>`;
-    const nstep = 360 / n, every = n <= 400 ? 10 : Math.ceil(n / 360) * 10;
-    for (let k = 1; k <= n; k++) {
-      const a = (k - 0.5) * nstep, major = k % every === 0, mid = !major && k % 5 === 0;
-      const len = major ? 12 : mid ? 8 : 4.5, [x0, y0] = pol(FACE - 2, a), [x1, y1] = pol(FACE - 2 - len, a);
-      h += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${major ? '#ffe2a0' : 'rgba(236,210,154,.6)'}" stroke-width="${major ? 1.6 : .8}"/>`;
-      if (major) h += `<text transform="rotate(${a.toFixed(2)}) translate(0 -${RING + 25}) rotate(-90)" text-anchor="middle" dominant-baseline="central" font-family="Manrope, Arial, sans-serif" font-weight="800" font-size="14" fill="#f6dc9a">${k}</text>`;
-      if (k % (every * 3) === 0) { const [sx0, sy0] = pol(52, a), [sx1, sy1] = pol(RING - 8, a); h += `<line x1="${sx0}" y1="${sy0}" x2="${sx1}" y2="${sy1}" stroke="#e9c578" stroke-opacity=".28" stroke-width="1"/>`; }
-    }
-    return h + `<circle r="${FACE}" fill="url(#wShade)"/>`;
-  }
-  const BULBS = 24;
-  let bulbs = '';
-  for (let i = 0; i < BULBS; i++) { const [x, y] = pol(180, i * 360 / BULBS); bulbs += `<circle class="wb" style="--i:${i}" cx="${x}" cy="${y}" r="4.2"/>`; }
-  el.innerHTML = `<div class="wstage" id="wStage">
-    ${svg(DW, DH, `0 0 ${DW} ${DH}`, `${DEFS}<ellipse cx="190" cy="442" rx="150" ry="16" fill="url(#wFloor)"/>
-      <path d="M176 252L160 438H220L204 252Z" fill="url(#wGoldV)"/><rect x="118" y="432" width="144" height="16" rx="8" fill="url(#wGold)"/>`, 'wback')}
-    <div class="wwheel">
-      ${svg(380, 380, '-200 -200 400 400', `${DEFS}<circle r="190" fill="url(#wGold)"/><circle r="171" fill="#1a0f06"/>${bulbs}`, 'wrim')}
-      <div class="wface" id="wFace"></div>
-      ${svg(380, 380, '-200 -200 400 400', `${DEFS}<circle r="${FACE}" fill="url(#wShine)"/><circle r="40" fill="url(#wGold)"/><circle r="33" fill="#0b0a0d"/>
-        <image href="/assets/logo.png" x="-30" y="-30" width="60" height="60"/>`, 'whub')}
-      <div class="wflap" id="wFlap">${svg(40, 54, '-20 -6 40 54', `${DEFS}<path d="M-15 -4H15L0 44Z" fill="url(#wGoldV)" stroke="#6b4512" stroke-width="1.4" stroke-linejoin="round"/><circle cy="6" r="5" fill="#c3142e" stroke="#ffe3a3" stroke-width="1.5"/>`, '')}</div>
-    </div>
-    <div class="wsign" id="wSign"><span id="wSignNum">?</span></div>
-    <div class="wrav" id="wRav"><img class="wrav-body" src="/assets/img/rav-body.webp" alt=""><img class="wrav-arm" id="wArm" src="/assets/img/rav-arm.webp" alt=""></div>
-  </div>`;
-  const stage = $('wStage'), face = $('wFace'), flap = $('wFlap'), ravEl = $('wRav'), arm = $('wArm');
-  function drawFace(n) { if (!n || n === count) return; count = n; face.innerHTML = svg(380, 380, '-200 -200 400 400', DEFS + faceSvg(n), ''); }
-  drawFace(360);
-  function fit() { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; stage.style.transform = `translate(-50%,-50%) scale(${Math.min(w / DW, h / DH)})`; }
-  new ResizeObserver(fit).observe(el); fit();
-  await new Promise(r => { const i = ravEl.querySelector('img'); if (i.complete) r(); else { i.onload = r; i.onerror = r; setTimeout(r, 3000); } });
+  const THREE = await import('three');
+  const { RoundedBoxGeometry } = await import('three/addons/geometries/RoundedBoxGeometry.js');
+  try { await Promise.race([document.fonts.load('900 200px "Frank Ruhl Libre"', 'נגהש'), new Promise(r => setTimeout(r, 2500))]); } catch {}
 
-  // angle = clockwise wheel rotation in degrees; it always comes to rest with the pointer in the middle of a wedge
-  const MAX_V = reduced ? 300 : 760;
-  let mode = 'idle', angle = 0, vel = 0, landing = null, onLanded = null, settleT = 0, flapA = 0, pull = null, cheer = 0;
-  let lastSlot = 0, visible = true;
-  new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe(el);
-  const setMode = (m) => { mode = m; stage.classList.toggle('spinning', m === 'rev' || m === 'land'); stage.classList.toggle('won', m === 'settle' || m === 'revealed'); };
-  let last = performance.now();
-  (function loop(now) {
-    requestAnimationFrame(loop);
-    const dt = Math.min((now - last) / 1000, 0.05), t = now / 1000; last = now;
-    if (!visible && mode === 'idle') return;
-    if (mode === 'idle') { vel += ((reduced ? 2 : 16) - vel) * Math.min(1, dt * 1.5); angle += vel * dt; }
-    else if (mode === 'rev') { vel += (MAX_V - vel) * Math.min(1, dt * 2.4); angle += vel * dt; }
-    else if (mode === 'land') {
-      const p = Math.min(1, (now - landing.start) / landing.dur), e = 1 - Math.pow(1 - p, 3), prev = angle;
-      angle = landing.from + (landing.to - landing.from) * e; vel = (angle - prev) / Math.max(dt, 1e-3);
-      if (p >= 1) { angle = landing.to; vel = 0; setMode('settle'); settleT = 0; }
-    } else if (mode === 'settle') { settleT += dt; if (settleT > 0.7) { setMode('revealed'); cheer = 1; onLanded && onLanded(); onLanded = null; } }
-    // the flapper clicks over every peg (one per wedge)
-    const slot = Math.floor(angle / (3600 / Math.max(count, 1)));
-    if (slot !== lastSlot) { lastSlot = slot; if (mode !== 'idle') { flapA = Math.min(26, 10 + vel / 40); if (mode === 'land' && vel < 500) sound.tick(); } }
-    flapA *= Math.exp(-dt * (mode === 'land' ? 14 : 20));
-    face.style.transform = `rotate(${angle.toFixed(3)}deg)`;
-    flap.style.transform = `rotate(${(-flapA).toFixed(2)}deg)`;
-    // the Rav: his hand rests on the rim; when you spin he hauls it down (twice), then dances while it turns
-    let armA = 0, hop = 0, sway = 0;
-    if (!reduced) {
-      if (pull) {
-        const p = (now - pull) / 1000;
-        if (p < 1.1) { const q = p < 0.55 ? p / 0.55 : (p - 0.55) / 0.55; armA = -58 * Math.sin(Math.PI * Math.min(1, q * 1.15)) ** 1.4; sway = armA * 0.06; }
-        else pull = null;
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  el.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
+  const lookAt = new THREE.Vector3(0, 1.75, 0);
+
+  // Studio environment: dark room with warm softboxes for rich gold reflections.
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  {
+    const s = new THREE.Scene();
+    s.add(new THREE.Mesh(new THREE.BoxGeometry(30, 30, 30), new THREE.MeshBasicMaterial({ color: 0x050407, side: THREE.BackSide })));
+    const panel = (w, h, hex, k, pos) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k), side: THREE.DoubleSide }));
+      m.position.set(...pos); m.lookAt(0, 0, 0); s.add(m);
+    };
+    panel(10, 3, 0xfff1d6, 4, [0, 10, 2]); panel(3, 8, 0xffd9a0, 3, [-9, 2, 5]); panel(3, 8, 0xfff4e0, 2.2, [9, 3, -1]);
+    panel(14, 1.2, 0xffbf5e, 1.6, [0, -5, 7]); panel(2.5, 9, 0xffd8a0, 0.5, [0, 2, -10]); panel(9, 5, 0xfff0d8, 2.4, [0, 3, 12]); panel(4, 4, 0xffd9a8, 1.6, [-6, 1, 9]); panel(6, 1.5, 0xffe2a8, 2.5, [4, 6, 8]);
+    scene.environment = pmrem.fromScene(s, 0.02).texture;
+  }
+
+  scene.add(new THREE.HemisphereLight(0xfff0d8, 0x120c06, 0.35));
+  const key = new THREE.SpotLight(0xfff0d0, 260, 30, Math.PI / 7, 0.7, 1.6);
+  key.position.set(2.2, 10, 4.5); key.target.position.set(0, 0.8, 0);
+  key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.radius = 6; key.shadow.camera.near = 4; key.shadow.camera.far = 20;
+  scene.add(key, key.target);
+  const rim = new THREE.DirectionalLight(0xffc878, 2.2); rim.position.set(-4, 5, -6); scene.add(rim);
+  const under = new THREE.PointLight(0xffb44d, 6, 7, 1.6); under.position.set(0, 0.35, 1.4); scene.add(under);
+
+  // brushed gold: anisotropic highlights stretched across the faces, like satin-finished jewelry
+  const gold = new THREE.MeshPhysicalMaterial({ color: 0xe4b55a, metalness: 1, roughness: 0.3, anisotropy: 0.7, anisotropyRotation: Math.PI / 2, clearcoat: 0.35, clearcoatRoughness: 0.22, envMapIntensity: 1.4 });
+  const goldFlat = gold.clone(); goldFlat.flatShading = true;
+
+  function faceMaterial(letter) {
+    const S = 1024;
+    const mk = () => { const c = document.createElement('canvas'); c.width = c.height = S; return [c, c.getContext('2d')]; };
+    const [col, g] = mk(), [rgh, r] = mk(), [bmp, b] = mk();
+    const grad = g.createLinearGradient(0, 0, S, S);
+    grad.addColorStop(0, '#fff0c4'); grad.addColorStop(0.35, '#e8bb62'); grad.addColorStop(0.6, '#c8953c'); grad.addColorStop(1, '#f4d48c');
+    g.fillStyle = grad; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(255,250,235,${Math.random() * 0.05})`; g.fillRect(0, Math.random() * S, S, Math.random() * 2); }
+    r.fillStyle = '#4c4c4c'; r.fillRect(0, 0, S, S); b.fillStyle = '#ffffff'; b.fillRect(0, 0, S, S);
+    const frame = (ctx, inset, lw, style) => { ctx.strokeStyle = style; ctx.lineWidth = lw; ctx.beginPath(); ctx.roundRect(inset, inset, S - inset * 2, S - inset * 2, 40); ctx.stroke(); };
+    frame(g, 74, 12, 'rgba(92,60,14,.55)'); frame(g, 92, 3, 'rgba(255,244,210,.7)'); frame(b, 74, 12, '#7a7a7a'); frame(r, 74, 12, '#707070');
+    const font = '900 620px "Frank Ruhl Libre", "David", "Times New Roman", serif';
+    for (const ctx of [g, r, b]) { ctx.font = font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; }
+    g.fillStyle = 'rgba(255,246,220,.7)'; g.fillText(letter, S / 2 + 7, S / 2 + 46);
+    g.fillStyle = '#4a2e08'; g.fillText(letter, S / 2, S / 2 + 38);
+    r.fillStyle = '#9a9a9a'; r.fillText(letter, S / 2, S / 2 + 38);
+    b.fillStyle = '#000'; b.fillText(letter, S / 2, S / 2 + 38);
+    const tex = (c, srgb) => { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t; };
+    return new THREE.MeshPhysicalMaterial({ map: tex(col, true), roughnessMap: tex(rgh), bumpMap: tex(bmp), bumpScale: 4, metalness: 1, roughness: 1, clearcoat: 0.5, clearcoatRoughness: 0.15, envMapIntensity: 1.35 });
+  }
+
+  // tilt group (wobble/precession) → spin group (rotation about its own axis)
+  const tilt = new THREE.Group(), spin = new THREE.Group(); tilt.add(spin); scene.add(tilt);
+  const B = 1.6, CONE_H = 1.15;
+  // BoxGeometry face order: +x, -x, +y, -y, +z, -z.  Face k faces the camera when spin.rotation.y = k·π/2.
+  const body = new THREE.Mesh(new RoundedBoxGeometry(B, B, B, 6, 0.13),
+    [faceMaterial(LETTERS[3]), faceMaterial(LETTERS[1]), gold, gold, faceMaterial(LETTERS[0]), faceMaterial(LETTERS[2])]);
+  body.position.y = CONE_H + B / 2;
+  const cone = new THREE.Mesh(new THREE.ConeGeometry((B / 2) * Math.SQRT2 - 0.06, CONE_H, 4, 1), goldFlat);
+  cone.rotation.set(Math.PI, Math.PI / 4, 0); cone.position.y = CONE_H / 2;
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12), gold); tip.position.y = 0.035;
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.09, 48), gold); collar.position.y = CONE_H + B + 0.045;
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.92, 48), gold); stem.position.y = CONE_H + B + 0.55;
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.17, 32, 24), gold); knob.position.y = CONE_H + B + 1.01;
+  for (const m of [body, cone, tip, collar, stem, knob]) { m.castShadow = true; spin.add(m); }
+
+  // illuminated platform
+  const plat = new THREE.Group(); scene.add(plat);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 2.85, 0.24, 128),
+    new THREE.MeshPhysicalMaterial({ color: 0x120f0b, metalness: 0.8, roughness: 0.32, clearcoat: 0.8, clearcoatRoughness: 0.1, envMapIntensity: 0.7 }));
+  base.position.y = -0.12; base.receiveShadow = true;
+  const top = new THREE.Mesh(new THREE.CircleGeometry(2.45, 128), new THREE.MeshPhysicalMaterial({ color: 0x15110c, metalness: 0.2, roughness: 0.55, clearcoat: 0.25, envMapIntensity: 0.35 }));
+  top.rotation.x = -Math.PI / 2; top.position.y = 0.002; top.receiveShadow = true;
+  const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd27a).multiplyScalar(1.6), toneMapped: false });
+  const ring1 = new THREE.Mesh(new THREE.TorusGeometry(2.5, 0.022, 16, 220), ringMat); ring1.rotation.x = Math.PI / 2; ring1.position.y = 0.01;
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(2.83, 0.012, 12, 220), ringMat); ring2.rotation.x = Math.PI / 2; ring2.position.y = -0.02;
+  const glowTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+    gr.addColorStop(0, 'rgba(255,210,120,.9)'); gr.addColorStop(0.35, 'rgba(255,180,80,.35)'); gr.addColorStop(1, 'rgba(255,170,60,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const halo = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.55 }));
+  halo.rotation.x = -Math.PI / 2; halo.position.y = -0.26;
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.22 }));
+  pool.rotation.x = -Math.PI / 2; pool.position.y = 0.006;
+  plat.add(base, top, ring1, ring2, halo, pool);
+
+  // Entry dial: the platform's front edge is a turning bezel with one tick per entry and a number every 10
+  // (360 entries = one per degree). It stops with the assigned number under the gold pointer at the front.
+  const BEZ_R = 2.88, BEZ_H = 0.42, BEZ_Y = -0.19;
+  const dialCanvas = document.createElement('canvas'); dialCanvas.width = 4096; dialCanvas.height = 256;
+  const dialTex = new THREE.CanvasTexture(dialCanvas); dialTex.colorSpace = THREE.SRGBColorSpace; dialTex.anisotropy = 8;
+  dialTex.wrapS = THREE.RepeatWrapping;
+  const bezel = new THREE.Mesh(new THREE.CylinderGeometry(BEZ_R, BEZ_R, BEZ_H, 360, 1, true),
+    new THREE.MeshBasicMaterial({ map: dialTex, toneMapped: false }));
+  bezel.position.y = BEZ_Y;
+  const dialSpin = new THREE.Group(); dialSpin.add(bezel); plat.add(dialSpin);
+  let dialCount = 0;
+  function drawDial(n) {
+    if (!n || n === dialCount) return; dialCount = n;
+    const g = dialCanvas.getContext('2d'), W = 4096, H = 256;
+    const bg = g.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#1c3a2c'); bg.addColorStop(0.14, '#0b241a'); bg.addColorStop(0.86, '#071a12'); bg.addColorStop(1, '#1c3a2c');  // deep emerald bezel
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgba(255,214,140,.85)'; g.fillRect(0, 6, W, 3); g.fillRect(0, H - 9, W, 3);
+    const labelEvery = n <= 400 ? 10 : Math.ceil(n / 360) * 10;
+    // texels are ~2.8x wider than tall on the bezel, so text is squeezed horizontally to look right
+    const squeeze = (2 * Math.PI * BEZ_R / W) / (BEZ_H / H);
+    for (let i = 1; i <= n; i++) {
+      if (n > 720 && i % Math.ceil(n / 360)) continue;
+      const x = ((i - 1) / n) * W, major = i % labelEvery === 0, mid = !major && i % 5 === 0;
+      g.fillStyle = major ? 'rgba(255,226,160,.95)' : mid ? 'rgba(236,210,154,.7)' : 'rgba(236,210,154,.4)';
+      const len = major ? 40 : mid ? 28 : 18, w = major ? 3 : 2;
+      g.fillRect(x - w / 2, 12, w, len); g.fillRect(x - w / 2, H - 12 - len, w, len);
+      if (major) {
+        g.save(); g.translate(x, H / 2 + 4); g.scale(1 / squeeze, 1);
+        g.font = '600 122px "Cormorant Garamond", Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        const grad = g.createLinearGradient(0, -50, 0, 50); grad.addColorStop(0, '#fff3d6'); grad.addColorStop(0.5, '#ecd29a'); grad.addColorStop(1, '#b98d45');
+        g.fillStyle = grad; g.fillText(String(i), 0, 0); g.restore();
       }
-      const busy = mode === 'rev' || mode === 'land', beat = t * (busy ? 7 : 3.2);
-      if (!pull) { hop = Math.abs(Math.sin(beat)) * (busy ? 10 : 3); sway = Math.sin(beat) * (busy ? 3.5 : 1.5); armA = busy ? Math.sin(beat * 2) * 12 : Math.sin(t * 1.6) * 3; }
-      if (mode === 'settle' || mode === 'revealed') { cheer = Math.max(0, cheer - dt * 0.35); hop += Math.abs(Math.sin(t * 6)) * 16 * (0.3 + cheer); armA = Math.sin(t * 6) * 18 * (0.4 + cheer); }
     }
-    ravEl.style.transform = `translateY(${(-hop).toFixed(2)}px) rotate(${sway.toFixed(2)}deg)`;
-    arm.style.transform = `rotate(${armA.toFixed(2)}deg)`;
-  })(last);
+    dialTex.needsUpdate = true;
+  }
+  drawDial(360);
+  document.fonts && document.fonts.ready.then(() => { const k = dialCount; dialCount = 0; drawDial(k); });
+  // pointer: a glowing gold wedge above the bezel's front, and a hairline across it marking the exact entry
+  const ptrShape = new THREE.Shape(); ptrShape.moveTo(-0.11, 0.2); ptrShape.lineTo(0.11, 0.2); ptrShape.lineTo(0, 0); ptrShape.closePath();
+  const pointer = new THREE.Mesh(new THREE.ShapeGeometry(ptrShape), ringMat); pointer.position.set(0, 0.03, BEZ_R + 0.02);
+  const hair = new THREE.Mesh(new THREE.PlaneGeometry(0.014, BEZ_H + 0.04), ringMat); hair.position.set(0, BEZ_Y, BEZ_R + 0.01);
+  plat.add(pointer, hair);
+  let dialAngle = 0, dialVel = -0.12, dialLanding = null;
+  const dialTarget = (num) => ((-((num - 1) / dialCount) * Math.PI * 2) % TAU_D + TAU_D) % TAU_D;
+  const TAU_D = Math.PI * 2;
+
+  const N = innerWidth < 700 ? 90 : 170, pos = new Float32Array(N * 3), seed = new Float32Array(N);
+  for (let i = 0; i < N; i++) { const a = Math.random() * 6.283, rr = 1.6 + Math.random() * 3.4; pos.set([Math.cos(a) * rr, Math.random() * 5, Math.sin(a) * rr], i * 3); seed[i] = Math.random(); }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const sparkles = new THREE.Points(sg, new THREE.PointsMaterial({ size: 0.05, map: glowTex, color: 0xffe3a6, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  scene.add(sparkles);
+
+  let baseDist = 10;
+  function resize() {
+    const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return;
+    renderer.setSize(w, h, false); camera.aspect = w / h;
+    const vfov = THREE.MathUtils.degToRad(camera.fov), hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
+    baseDist = Math.max(4.5 / Math.tan(vfov / 2), 3.3 / Math.tan(hfov / 2));
+    camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(el); resize();
+
+  const TAU = Math.PI * 2, QUARTER = Math.PI / 2, FACE_OFFSET = -0.38, MAX_V = 27;
+  let mode = 'idle', angle = 0.6, vel = 0.45, hover = 0.32, wob = 0.05, prec = 0, zoom = 1, glow = 0, lastQuarter = 0;
+  let landing = null, settleT = 0, onLanded = null, visible = true;
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe(el);
+
+  const clock = new THREE.Clock();
+  (function loop() {
+    requestAnimationFrame(loop);
+    const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+    if (!visible && mode === 'idle') return;
+    let tHover = 0.32, tWob = 0.05, precRate = 0.9, tZoom = 1;
+    if (mode === 'idle') dialVel += ((reduced ? -0.03 : -0.12) - dialVel) * Math.min(1, dt * 1.5);
+    else if (mode === 'rev') dialVel += (-MAX_V * 0.22 - dialVel) * Math.min(1, dt * 2.2);
+    if (mode === 'land' && dialLanding) {
+      const pd = Math.min(1, (performance.now() - dialLanding.start) / dialLanding.dur), ed = 1 - Math.pow(1 - pd, 3);
+      dialAngle = dialLanding.from + (dialLanding.to - dialLanding.from) * ed;
+    } else if (mode === 'idle' || mode === 'rev') dialAngle += dialVel * dt;
+    dialSpin.rotation.y = dialAngle;
+    if (mode === 'idle' || mode === 'revealed') {
+      vel += ((reduced ? 0.15 : 0.45) - vel) * Math.min(1, dt * 1.5); angle += vel * dt;
+      if (mode === 'revealed') { tHover = 0; tWob = 0.015; tZoom = 0.9; vel = 0; }
+    } else if (mode === 'rev') {
+      vel += (MAX_V - vel) * Math.min(1, dt * 2.2); angle += vel * dt; tHover = 0; tWob = 0.025; precRate = 9; tZoom = 0.88;
+    } else if (mode === 'land') {
+      const p = Math.min(1, (performance.now() - landing.start) / landing.dur), e = 1 - Math.pow(1 - p, 3), prev = angle;
+      angle = landing.from + (landing.to - landing.from) * e; vel = (angle - prev) / Math.max(dt, 1e-3);
+      const slow = 1 - Math.min(1, vel / MAX_V);
+      tHover = 0; tWob = 0.025 + 0.17 * slow * slow * (1 - p * p); precRate = 2 + vel * 0.35; tZoom = 0.88;
+      if (p >= 1) { mode = 'settle'; settleT = 0; vel = 0; }
+    } else if (mode === 'settle') {
+      settleT += dt; tHover = 0; tZoom = 0.86; tWob = 0.12 * Math.exp(-settleT * 3.2) * Math.abs(Math.cos(settleT * 9)); precRate = 4;
+      if (settleT > 0.9) { mode = 'revealed'; glow = 1; onLanded && onLanded(); onLanded = null; }
+    }
+    const q = Math.floor(angle / QUARTER);
+    if (q !== lastQuarter) { lastQuarter = q; if (mode === 'land' && vel < 16) sound.tick(); }
+    hover += (tHover - hover) * Math.min(1, dt * 3); wob += (tWob - wob) * Math.min(1, dt * 4);
+    prec += precRate * dt; zoom += (tZoom - zoom) * Math.min(1, dt * 1.6); glow = Math.max(0, glow - dt * 0.6);
+    spin.rotation.y = angle;
+    tilt.position.y = hover + (mode === 'idle' && !reduced ? Math.sin(t * 1.3) * 0.06 : 0);
+    tilt.rotation.x = wob * Math.cos(prec); tilt.rotation.z = wob * Math.sin(prec);
+    ringMat.color.setRGB(1.6 + glow * 2.4, 1.29 + glow * 1.6, 0.75 + glow * 0.6);
+    halo.material.opacity = 0.5 + glow * 0.5 + (mode === 'rev' || mode === 'land' ? 0.12 : 0);
+    under.intensity = 6 + glow * 30;
+    const sp = sg.attributes.position;
+    if (!reduced) { for (let i = 0; i < N; i++) { let y = sp.getY(i) + dt * (0.12 + seed[i] * 0.25) * (mode === 'rev' ? 3 : 1); if (y > 5.2) y = 0; sp.setY(i, y); } sp.needsUpdate = true; }
+    sparkles.rotation.y += dt * (mode === 'rev' ? 0.6 : 0.05);
+    const d = baseDist * zoom;
+    camera.position.set(Math.sin(t * 0.15) * 0.4, 2.0 + 1.1 * zoom, d); camera.lookAt(lookAt);
+    renderer.render(scene, camera);
+  })();
 
   return {
-    rev() { setMode('rev'); pull = performance.now(); sound.whoosh(); },
+    rev() { mode = 'rev'; sound.whoosh(); },
     land(number) {
       return new Promise((resolve) => {
-        const v0 = Math.max(vel, 200), want = -((number - 0.5) * 360 / Math.max(count, 1));
-        const durGuess = reduced ? 900 : 4600;
-        let to = angle + v0 * (durGuess / 1000) / 3;
-        to += (((want - to) % 360) + 360) % 360;
-        landing = { from: angle, to, start: performance.now(), dur: 3 * (to - angle) / v0 * 1000 };
-        onLanded = resolve; setMode('land');
+        const k = number % 4, v0 = Math.max(vel, 8);
+        const desired = ((k * QUARTER + FACE_OFFSET) % TAU + TAU) % TAU;
+        let to = angle + v0 * (reduced ? 0.6 : 4.4) / 3;
+        to += ((desired - (to % TAU)) % TAU + TAU) % TAU;
+        landing = { from: angle, to, start: performance.now(), dur: (3 * (to - angle) / v0) * 1000 };
+        // dial: keep turning the same way, ease out over the same time, and stop with this number at the pointer
+        const want = dialTarget(number), raw = Math.abs(dialVel) * (landing.dur / 1000) / 3;
+        const cur = ((dialAngle % TAU_D) + TAU_D) % TAU_D, end = cur - raw;
+        const extra = (((end - want) % TAU_D) + TAU_D) % TAU_D;
+        dialLanding = { from: dialAngle, to: dialAngle - raw - extra, start: landing.start, dur: landing.dur };
+        lastQuarter = Math.floor(angle / QUARTER); onLanded = resolve; mode = 'land';
       });
     },
-    abort() { setMode('idle'); landing = null; pull = null; },
-    idle() { setMode('idle'); landing = null; },
-    setCount(n) { drawFace(n); },
+    abort() { mode = 'idle'; dialLanding = null; }, idle() { mode = 'idle'; dialLanding = null; dialVel = -0.12; },
+    setCount(n) { drawDial(n); },
   };
 }
 
@@ -344,7 +467,7 @@ function createFallback() {
 /* Rolling number under the dreidel: races while it spins, slows as it lands, and stops on the assigned number. */
 const counter = (() => {
   let timer = null, delay = 45, slowing = false;
-  const els = () => [$('spinCounter'), $('wSign')].filter(Boolean);
+  const els = () => [$('spinCounter')];
   const num = () => ({ set textContent(v) { for (const e of [$('scNum'), $('wSignNum')]) if (e) e.textContent = v; } });
   const el = () => ({ classList: { add: (...c) => els().forEach(e => e.classList.add(...c)), remove: (...c) => els().forEach(e => e.classList.remove(...c)) } });
   const roll = () => {
@@ -356,12 +479,12 @@ const counter = (() => {
     start() { clearTimeout(timer); delay = reduced ? 140 : 45; slowing = false; el().classList.remove('locked'); el().classList.add('on'); if (!reduced) roll(); else num().textContent = '…'; },
     slow() { slowing = true; },
     lock(n) { clearTimeout(timer); num().textContent = n; el().classList.add('locked'); },
-    hide() { clearTimeout(timer); el().classList.remove('on', 'locked'); num().textContent = '?'; },
+    hide() { clearTimeout(timer); el().classList.remove('on', 'locked'); },
   };
 })();
 
 let dreidel = null;
-const IDLE_HINT = 'Tap the wheel to play';
+const IDLE_HINT = 'Tap the dreidel to play';
 const dreidelReady = createDreidel($('three')).catch((err) => { console.warn('3D unavailable, using fallback', err); return createFallback(); })
   .then(d => { dreidel = d; setHint(IDLE_HINT); return d; });
 function setHint(text) { const h = $('spinHint'); h.textContent = text; if (gsap && text) gsap.fromTo(h, { opacity: 0, y: 6 }, { opacity: 0.85, y: 0, duration: 0.5 }); }
@@ -412,7 +535,7 @@ function setSlides(list) {
 let promoTimer;
 const PROMO_TEXT = {
   b2g1: { gift: '🎁', h: 'Buy 2, get 1 FREE', s: '24 hours only', k: '24 hours only', hh: 'Buy 2,<br><em>get 1 FREE</em>',
-    p: 'Spin twice and we add a <b>3rd entry free</b>, automatically. Three chances to win, for the price of two.',
+    p: 'Spin the dreidel twice and we add a <b>3rd entry free</b>, automatically. Three chances to win, for the price of two.',
     note: '🎁 <b>24 hours only:</b> buy 2, get a 3rd entry free. It’s added automatically after your 2nd.' },
   bogo: { gift: '🎁', h: 'Buy 1, get 1 FREE', s: 'Today only', k: 'Today only', hh: 'Buy 1,<br><em>get 1 FREE</em>',
     p: 'Spin once and we add a <b>2nd entry free</b>, automatically. Two chances to win, for the price of one.',
@@ -575,7 +698,7 @@ function renderStatus(s) {
   $('claimed').hidden = claimed < Math.max(1, min);
   $('clN').textContent = claimed; $('clBar').style.width = (claimed / s.max_tickets * 100).toFixed(1) + '%';
   $$('[data-open-checkout]').forEach(b => { b.disabled = !s.sales_open || state.busy; });
-  $$('.cta[data-open-checkout] > span').forEach(sp => { sp.textContent = s.sales_open ? (sp.closest('.mobile-bar') ? 'Spin' : 'Spin the Wheel') : (s.remaining ? 'Entries closed' : 'All entries claimed'); });
+  $$('.cta[data-open-checkout] > span').forEach(sp => { sp.textContent = s.sales_open ? (sp.closest('.mobile-bar') ? 'Spin' : 'Spin the Dreidel') : (s.remaining ? 'Entries closed' : 'All entries claimed'); });
   if (!s.sales_open && !state.busy) setHint(s.sales_message);
 }
 function tweenNumber(el, to) {
@@ -598,7 +721,7 @@ const referral = (() => {
     box.querySelector('.sb-bar').hidden = !hasReward;
     box.querySelector('[data-sb-bar]').style.width = Math.min(100, a.sold / a.threshold * 100) + '%';
     box.querySelector('[data-sb-link]').value = a.link;
-    const text = `${(c && c.share_text) || 'Spin the wheel and win a year of date nights:'} ${a.link}`;
+    const text = `${(c && c.share_text) || 'Spin the dreidel and win a year of date nights:'} ${a.link}`;
     box.querySelector('[data-sb-wa]').href = 'https://wa.me/?text=' + encodeURIComponent(text);
     let fr = box.querySelector('.sb-free');
     if (!fr) { fr = document.createElement('p'); fr.className = 'sb-free'; box.insertBefore(fr, box.querySelector('.sb-link')); }
@@ -770,7 +893,8 @@ async function runSpin(payload) {
   state.busy = true; $$('[data-open-checkout]').forEach(b => { b.disabled = true; }); updateBar();
   const d3 = dreidel || await dreidelReady;
   $('spin').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
-  if (music.autostart && !sound.userOff) sound.on();  // music starts with the spin (unless the visitor turned it off)
+  // music starts with the spin (unless the visitor turned it off). Not on phones: YouTube's player must stay visible and would cover the wheel.
+  if (music.autostart && !sound.userOff && !matchMedia('(max-width:860px)').matches) sound.on();
   setHint(''); d3.rev(); counter.start();
   let data;
   try {
@@ -806,9 +930,11 @@ async function runSpin(payload) {
 
 /* ───────────── reveal ───────────── */
 function reveal(d) {
+  const letter = LETTERS[d.number % 4];
   const shown = (d.numbers && d.numbers.length > 1) ? d.numbers.join(' & ') : String(d.number);
-  counter.hide(); setHint(`Landed on № ${shown}`);
+  counter.hide(); setHint(`Landed on ${letter} · № ${shown}`);
   sound.chime(); celebrate();
+  $('rLetter').textContent = letter;
   const art = (state.campaign || {}).reveal_image, cap = (state.campaign || {}).reveal_caption || '';
   $('rArt').hidden = !art; if (art) { $('rArtImg').src = art; $('rArtCap').textContent = cap; $('rArtCap').hidden = !cap; }
   $('rConf').textContent = d.confirmation; $('rAuth').textContent = d.authorization_id || '—';
@@ -853,7 +979,7 @@ function reveal(d) {
   showHalfOffer(d.half_offer);
   const c = state.campaign || {};
   const myLink = d.my_link ? d.my_link.link : `${location.origin}/`;
-  $('share').href = 'https://wa.me/?text=' + encodeURIComponent(`${c.share_text || 'Spin the wheel and win a year of date nights:'} ${myLink}`);
+  $('share').href = 'https://wa.me/?text=' + encodeURIComponent(`${c.share_text || 'Spin the dreidel and win a year of date nights:'} ${myLink}`);
   referral.showMine(d.my_link);
   const layer = $('reveal'); layer.hidden = false; document.body.style.overflow = 'hidden'; updateBar();
   setTimeout(() => $('again').focus({ preventScroll: true }), 50);

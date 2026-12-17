@@ -290,6 +290,18 @@ def init_db(path):
             if changed:
                 c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
             c.execute("INSERT INTO settings(key,value) VALUES('wheel_20261215','1')")
+        if has_entries and not c.execute("SELECT 1 FROM settings WHERE key='dreidel_20261217'").fetchone():
+            row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
+            camp = json.loads(row[0]) if row else {}
+            changed = False  # the dreidel is back on the home page (12-17): undo the wheel wording in the share text and emails
+            for k in ('email_body', 'share_text'):
+                v = camp.get(k)
+                if isinstance(v, str) and 'spin the wheel' in v.lower():
+                    camp[k] = v.replace('Spin the wheel', 'Spin the dreidel').replace('spin the wheel', 'spin the dreidel')
+                    changed = True
+            if changed:
+                c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
+            c.execute("INSERT INTO settings(key,value) VALUES('dreidel_20261217','1')")
         if BOGO2_END and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='bogo_20261215'").fetchone():
             row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
             camp = json.loads(row[0]) if row else {}
@@ -812,7 +824,7 @@ def share_block(campaign, link):
     """Share section for emails: (text, html)."""
     reward = (campaign.get('referral_reward') or '').strip()
     contest = (f" Reach {int(campaign.get('referral_threshold') or 10)} tickets (your own tickets count too) and you earn {reward}." if reward else '')
-    wa = 'https://wa.me/?text=' + urllib.parse.quote(f"{campaign.get('share_text') or 'Spin the wheel and win:'} {link}")
+    wa = 'https://wa.me/?text=' + urllib.parse.quote(f"{campaign.get('share_text') or 'Spin the dreidel and win:'} {link}")
     every = int(campaign.get('referral_free_every') or 0)
     lead = ('Share it with friends and family on WhatsApp or social media. Every entry made through your link is credited to you '
             'in our ambassador challenge.' + contest)
@@ -1435,7 +1447,7 @@ def challenge_email(c, campaign, amb):
     short = 'dinner at DOMA' if 'DOMA' in reward.upper() else reward
     first = amb['name'].split()[0] if amb['name'] else 'there'
     link = f"{SITE_URL}/?ref={amb['code']}"
-    wa_text = f"{campaign.get('share_text') or 'Spin the wheel and win a year of fine dining:'} {link}"
+    wa_text = f"{campaign.get('share_text') or 'Spin the dreidel and win a year of fine dining:'} {link}"
     wa = 'https://wa.me/?text=' + urllib.parse.quote(wa_text)
     subject = f"🏆 {first}, just {left} more ticket{'s' if left != 1 else ''} to {short}"
     shield = (f"Tell them about the new Spin Guard: ${int(campaign['magen_fee'])} up front and their number never costs more than "
