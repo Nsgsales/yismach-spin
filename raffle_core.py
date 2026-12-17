@@ -1377,10 +1377,11 @@ def staff_notice(c, entry, campaign):
 
 def ambassador_notice(c, amb, entries, campaign):
     """'Someone entered through your link' email for the link owner: (recipients, subject, text, html) or None.
-    Shares the buyer's name, how many entries and the amount; never their email, phone or ticket number."""
+    Shares the buyer's name, email and phone (so the link owner can thank them), how many entries and the amount; never the ticket number."""
     if not amb or not entries or not amb['email']:
         return None
     buyer = entries[0]['name'].strip()
+    b_email, b_phone = (entries[0]['email'] or '').strip(), (entries[0]['phone'] or '').strip()
     n = len(entries)
     what = ('an entry' if n == 1 else f'{n} entries') + f" ({money(sum(e['amount_cents'] for e in entries))})"
     sold, _ = ambassador_stats(c, amb)
@@ -1395,15 +1396,33 @@ def ambassador_notice(c, amb, entries, campaign):
     rp = referral_progress(c, campaign, amb)
     if rp:
         progress += ' ' + rp
+    thanks = f"Thank you so much for entering {campaign['title']} through my link! It means a lot."
+    contact_text = ''.join([f"\nEmail: {b_email}" if b_email else '', f"\nPhone: {b_phone}" if b_phone else ''])
+    btn = 'display:inline-block;margin:4px 6px 0 0;padding:10px 16px;border-radius:999px;background:#f2d084;color:#1a1206;text-decoration:none;font-weight:bold;font-size:14px'
+    rows_html, buttons = '', []
+    if b_email:
+        rows_html += f'<p style="margin:4px 0">✉️ <a href="mailto:{html.escape(b_email)}" style="color:#f2d084">{html.escape(b_email)}</a></p>'
+        buttons.append(f'<a href="mailto:{html.escape(b_email)}?subject={urllib.parse.quote("Thank you!")}&amp;body={urllib.parse.quote(thanks)}" style="{btn}">Email a thank-you</a>')
+    if b_phone:
+        digits = re.sub(r'\D', '', b_phone)
+        rows_html += f'<p style="margin:4px 0">📞 <a href="tel:{html.escape(digits)}" style="color:#f2d084">{html.escape(b_phone)}</a></p>'
+        if len(digits) >= 10:
+            buttons.append(f'<a href="sms:{html.escape(digits)}?&amp;body={urllib.parse.quote(thanks)}" style="{btn}">Text a thank-you</a>')
+            wa = digits if len(digits) > 10 else '1' + digits
+            buttons.append(f'<a href="https://wa.me/{wa}?text={urllib.parse.quote(thanks)}" style="{btn}">WhatsApp</a>')
+    contact_html = (f'<div style="border:1px solid #6b5426;border-radius:14px;padding:14px 16px;margin:18px 0 0;font-family:Arial,sans-serif;font-size:15px;color:#e6dccb">'
+                    f'<p style="margin:0 0 6px;font-size:11px;letter-spacing:3px;color:#a79f8f;text-transform:uppercase">Thank {html.escape(buyer.split()[0] if buyer else "them")}</p>'
+                    f'{rows_html}<div style="margin-top:8px">{"".join(buttons)}</div></div>') if (b_email or b_phone) else ''
     subject = f"🎉 {buyer} just entered through your link!"
     text = (f"Hi {first},\n\nGreat news: {buyer} just bought {what} in {campaign['title']} through your personal link. "
-            f"You might want to send them a quick thank-you!\n\n{progress}\n\nKeep sharing your link:\n"
+            f"You might want to send them a quick thank-you!{contact_text}\n\n{progress}\n\nKeep sharing your link:\n"
             f"{SITE_URL}/?ref={amb['code']}\n\nThank you for helping {campaign['org_name']}!")
     html_body = f'''<div style="background:#07080c;padding:32px 12px;font-family:Georgia,serif;color:#f4ecdc">
 <div style="max-width:520px;margin:auto;border:1px solid #6b5426;border-radius:18px;padding:32px;background:#0f1118">
 <p style="letter-spacing:4px;text-transform:uppercase;font-size:11px;color:#d4a64a;margin:0">Your link is working</p>
 <h1 style="font-size:26px;color:#f2d084;margin:8px 0 14px">🎉 {html.escape(buyer)} just entered!</h1>
 <p style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#e6dccb">Hi {html.escape(first)},<br><br>{html.escape(buyer)} just bought {what} in {html.escape(campaign['title'])} through your personal link. You might want to send them a quick thank-you!</p>
+{contact_html}
 <div style="border:1px dashed #d4a64a;border-radius:14px;padding:16px;text-align:center;margin:20px 0">
 <p style="margin:0;font-size:11px;letter-spacing:3px;color:#a79f8f;text-transform:uppercase">Your progress</p>
 <p style="margin:6px 0 0;font-size:34px;color:#f2d084;font-weight:bold">{min(sold, goal) if reward else sold}{f" / {goal}" if reward else ""}</p>

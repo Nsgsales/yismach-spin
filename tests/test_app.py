@@ -878,7 +878,7 @@ def test_link_owner_is_told_when_someone_enters_through_their_link(client, admin
     body = body.get('email', body)
     d = [e for e in admin.get('/api/admin', headers=ADMIN).json['entries'] if e['email'] == 'josh@example.com'][0]
     assert f"bought an entry (${d['amount_cents'] // 100})" in body['body_text']
-    assert "You're now at 2 of 10" in body['body_text'] and 'josh@example.com' not in body['body_text'] and '555-0199' not in body['body_text']
+    assert "You're now at 2 of 10" in body['body_text'] and 'Email: josh@example.com' in body['body_text'] and '555-0199' in body['body_text']
     assert 'https://spin.example.org/?ref=' + code in body['body_text']
 
 
@@ -1562,3 +1562,20 @@ def test_guard_launch_removes_cap_and_sets_36_up_to_180(client, make, tmp_path, 
     for _ in range(8):
         d = spin(c2, email='g@example.com', package='magen').json
         assert d['amount'] == min(d['number'], 180) + 36
+
+
+def test_ambassador_notice_shares_buyer_contact(monkeypatch):
+    import raffle_core as core
+    monkeypatch.setattr(core, 'ambassador_stats', lambda c, a: (2, 0))
+    monkeypatch.setattr(core, 'referral_progress', lambda c, camp, a: '')
+    monkeypatch.setattr(core, 'SITE_URL', 'https://spin.example.org')
+    amb = {'name': 'Sarah Cohen', 'email': 'sarah@example.com', 'code': 'sarah-1'}
+    rows = [{'name': 'Dovid Levi', 'email': 'dovid@example.com', 'phone': '(516) 555-0123', 'amount_cents': 3600}]
+    camp = {'title': 'The Golden Spin', 'org_name': 'Yismach Moshe'}
+    to, subject, text, body = core.ambassador_notice(None, amb, rows, camp)
+    assert to == ['sarah@example.com'] and 'Dovid Levi' in subject
+    assert 'Email: dovid@example.com' in text and 'Phone: (516) 555-0123' in text
+    assert 'mailto:dovid@example.com' in body and 'sms:5165550123' in body and 'wa.me/15165550123' in body
+    rows[0]['phone'] = ''
+    body = core.ambassador_notice(None, amb, rows, camp)[3]
+    assert 'sms:' not in body and 'mailto:dovid@example.com' in body

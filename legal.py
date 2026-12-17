@@ -282,6 +282,7 @@ def privacy_sections(camp, x):
             'Marketing is separate and optional. We email you about future events and fundraisers only if you tick the optional marketing '
             'box, and you can unsubscribe at any time. Entering the Giveaway does not require marketing consent.']},
         {'h': 'Who we share it with', 'p': [
+            'If you enter through someone\'s personal share link, we tell that person your name, email address and phone number so they can thank you. '
             'Stripe, to process payments; our email provider, to send confirmations; and regulators, auditors or others when required by '
             'law. We do not sell or rent your information. The winner\'s name may be published as described in the Official Rules.']},
         {'h': 'How long we keep it', 'p': [
