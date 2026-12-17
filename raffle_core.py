@@ -361,6 +361,9 @@ def init_db(path):
         if has_entries and not c.execute("SELECT 1 FROM settings WHERE key='unsub_20261214'").fetchone():
             c.execute("INSERT OR IGNORE INTO unsubscribed(email,source) VALUES('ibegazed@aol.com','admin')")  # asked to be removed 2026-12-14
             c.execute("INSERT INTO settings(key,value) VALUES('unsub_20261214','1')")
+        if has_entries and not c.execute("SELECT 1 FROM settings WHERE key='unsub_20261217'").fetchone():
+            c.execute("INSERT OR IGNORE INTO unsubscribed(email,source) VALUES('mauricebstern@gmail.com','admin')")  # asked to be removed 2026-12-17
+            c.execute("INSERT INTO settings(key,value) VALUES('unsub_20261217','1')")
         if CAP_LAUNCH and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='cap_20261214_on'").fetchone():
             row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
             camp = json.loads(row[0]) if row else {}
