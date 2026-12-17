@@ -377,9 +377,15 @@ def init_db(path):
         if PROMO4_LAUNCH and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='promo4_20261217'").fetchone():
             row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
             camp = json.loads(row[0]) if row else {}
-            camp.update(promo_buy=2, promo_get=4, promo_free_cap=30, promo_start=PROMO4_LAUNCH[0], promo_end=PROMO4_LAUNCH[1])  # approved 12-17: buy 2 get 4, first 30 free only
+            camp.update(promo_buy=2, promo_get=3, promo_free_cap=30, promo_start=PROMO4_LAUNCH[0], promo_end=PROMO4_LAUNCH[1])  # approved 12-17: buy 2 get 4 (then 3), first 30 free only
             c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
             c.execute("INSERT INTO settings(key,value) VALUES('promo4_20261217','1')")
+        if PROMO4_LAUNCH and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='promo3_20261217'").fetchone():
+            row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
+            camp = json.loads(row[0]) if row else {}
+            camp.update(promo_get=3)  # changed 12-17 1 PM: buy 2 get 3 free (5 for the price of 2), same end time and 30-free limit
+            c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
+            c.execute("INSERT INTO settings(key,value) VALUES('promo3_20261217','1')")
         rs = c.execute("SELECT value FROM settings WHERE key='referral_free_since'").fetchone()
         if rs:
             global REFERRAL_SINCE
@@ -1956,6 +1962,8 @@ def half_active(campaign, at=None):
     except (TypeError, ValueError):
         return False
     now = at or datetime.now(TZ)
+    if promo_get(campaign) > 1 and promo_window(campaign, now):
+        return False  # no 50%-off second spin during a buy-2-get-several-free deal (12-17)
     return bool(start) and start <= now and (end is None or now < end)
 
 

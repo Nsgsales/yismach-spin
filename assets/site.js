@@ -555,9 +555,9 @@ function promoPop(c) {
     try { u = new Date(c.promo_ends_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }).replace(':00', ''); } catch (e) { /* old browser */ }
     const when = u ? `Until ${u} only` : 'Limited time', times = buy === 1 ? 'once' : buy === 2 ? 'twice' : `${buy} times`;
     const lim = c.promo_free_cap ? ` · <b><span data-free-left>${left ?? c.promo_free_cap}</span> of ${c.promo_free_cap} free entries left</b>` : '';
-    t = { gift: '🔥', h: `Buy ${buy}, get ${get} FREE`, s: when, k: when, hh: `Buy ${buy},<br><em>get ${get} FREE</em>`,
-      p: `Spin ${times} and we add <b>${get} more entries free</b>, automatically. ${buy + get} chances to win for the price of ${buy}.` + (c.promo_free_cap ? `<br>Only the first <b>${c.promo_free_cap}</b> free entries: <b><span data-free-left>${left ?? c.promo_free_cap}</span> left</b>.` : ''),
-      note: `🔥 <b>${when}:</b> buy ${buy}, get ${get} entries free. Added automatically after your ${buy === 1 ? 'spin' : buy === 2 ? '2nd' : buy + 'th'}` + (lim ? `${lim}.` : '.') };
+    t = { gift: '🔥', h: `${buy + get} entries for the price of ${buy}`, s: `Buy ${buy}, get ${get} FREE · ${when}`, k: when, hh: `${buy + get} entries<br><em>for the price of ${buy}</em>`,
+      p: `<b>Buy ${buy}, get ${get} FREE.</b> Spin ${times} and we add <b>${get} more entries free</b>, automatically: ${buy + get} chances to win, and you pay for only ${buy}.` + (c.promo_free_cap ? `<br>Only the first <b>${c.promo_free_cap}</b> free entries: <b><span data-free-left>${left ?? c.promo_free_cap}</span> left</b>.` : ''),
+      note: `🔥 <b>${buy + get} for the price of ${buy}, ${when.toLowerCase()}:</b> buy ${buy}, get ${get} entries free. Added automatically after your ${buy === 1 ? 'spin' : buy === 2 ? '2nd' : buy + 'th'}` + (lim ? `${lim}.` : '.') };
   }
   if (t === PROMO_TEXT.bogo && c.promo_ends_at) {  // say when it ends: "Today until 4 PM only"
     let u = '';

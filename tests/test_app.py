@@ -1604,3 +1604,13 @@ def test_buy_two_get_four_free_limited_to_first_six(client, admin):
     entries = admin.get('/api/admin').json['entries']
     assert sum(e['package'] == 'bonus' for e in entries) == 6
     assert any(e['package_label'] == 'Bonus: free entry (Buy 2, get 4 free)' for e in entries if e['package'] == 'bonus')
+
+
+def test_no_half_price_offer_during_multi_free_promo():
+    from datetime import datetime, timedelta
+    now = datetime.now(core.TZ)
+    camp = {'half_start': (now - timedelta(days=1)).strftime('%Y-%m-%dT%H:%M'), 'half_end': '', 'promo_buy': 2, 'promo_get': 3,
+            'promo_start': (now - timedelta(minutes=5)).strftime('%Y-%m-%dT%H:%M'), 'promo_end': (now + timedelta(minutes=30)).strftime('%Y-%m-%dT%H:%M')}
+    assert core.half_active(camp) is False
+    assert core.half_active({**camp, 'promo_get': 1}) is True
+    assert core.half_active({**camp, 'promo_end': (now - timedelta(minutes=1)).strftime('%Y-%m-%dT%H:%M')}) is True

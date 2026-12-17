@@ -422,6 +422,11 @@
     try {
       const st = await (await fetch('/api/status', { cache: 'no-store' })).json();
       if ($('blastSubject').value || $('blastMsg').value) return;
+      if (st.promo_free_left > 0) {  // buy 2 get 3 free (12-17): 5 entries for the price of 2
+        $('blastSubject').value = '🔥 5 entries for the price of 2: Buy 2, get 3 FREE (until 2 PM)';
+        $('blastMsg').value = "We're closing out The Golden Spin, and for the next hour only we're doing our biggest deal ever:\n\n🔥 5 ENTRIES FOR THE PRICE OF 2 🔥\nBuy 2 entries, get 3 more FREE.\n\nThat's 5 chances to win a year of fine dining (10 of New York's top kosher restaurants plus an Uber ride every night out), and you only pay for 2.\n\n⏰ Ends at 2:00 PM today, or as soon as the first 30 free entries are gone, whichever comes first. Once they're gone, they're gone.\n\nSpin twice with the same email and your 3 free entries are added automatically and emailed to you.\n\nThank you for supporting K'hal Yismach Moshe!";
+        blastStatus(); return;
+      }
       if (!(st.blitz_active || st.bogo_active || st.dreidel_active || st.guess_active)) {
         if (!(st.price_cap > 0)) return;  // final push: max $180 + free entry for every 2 tickets sold through your link
         $('blastSubject').value = "🔥 We're closing out the Golden Spin: please share your link!";
@@ -473,8 +478,11 @@
   const WA_DEFAULT = `Hi {first}! 🔥 We're closing out the *Golden Spin* and need YOUR help 🙏\n\n👉 Please share your personal link with all your friends & family. For every *2 tickets* sold through it, you get a *FREE entry*! 🎟️\n\n💥 And the most anyone pays now is *$180*, no matter what they spin!\n\nYour link:\n{link}`;
   const waStore = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
   let waDone = new Set(JSON.parse(waStore.get('waDone2', '[]')));
+  const WA_PROMO4 = `🔥 *5 ENTRIES FOR THE PRICE OF 2* 🔥\n\n*Buy 2, get 3 FREE* on the Golden Spin! 🎟️\nPay for 2, get 5 chances to win a year of fine dining.\n\n⏰ Until *2 PM*, or until the first *30 free entries* are gone!\n\n👉 {link}`;
   async function loadWa() {
-    if (!$('waMsg').value) $('waMsg').value = waStore.get('waMsg2', WA_DEFAULT);
+    let promo = false;
+    try { promo = (await (await fetch('/api/status', { cache: 'no-store' })).json()).promo_free_left > 0; } catch {}
+    if (!$('waMsg').value) $('waMsg').value = promo ? WA_PROMO4 : waStore.get('waMsg2', WA_DEFAULT);
     try { S.wa = (await api('/api/admin/contacts')).contacts; renderWa(); } catch (err) { $('waCount').textContent = err.message; }
     smsStatus();
   }
