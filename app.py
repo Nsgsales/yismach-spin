@@ -101,6 +101,10 @@ def create_app(db_path=None):
         return Response(legal.free_entry_pdf(camp, info), mimetype='application/pdf',
                         headers={'Content-Disposition': 'inline; filename=free-entry-form.pdf'})
 
+    @app.get('/live')
+    def live_page():  # the live drawing show: wheel spins to the winner on every screen
+        return send_from_directory(BASE, 'live.html')
+
     @app.get('/admin')
     def admin_page():
         return send_from_directory(BASE, 'admin.html')

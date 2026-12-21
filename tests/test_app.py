@@ -1657,3 +1657,8 @@ def test_makeup_bonus_once(client, tmp_path):
     assert all(x['status'] == 'free' and x['package'] == 'bonus' and x['amount_cents'] == 0 for x in rows)
     assert len({x['number'] for x in rows} | {r['number']}) == 6
     assert core.makeup_bonus(c, camp, (r['number'],)) == []  # only once
+
+
+def test_live_drawing_page(client):
+    r = client.get('/live')
+    assert r.status_code == 200 and b'LIVE DRAWING' in r.data and b'/api/drawing' in r.data
