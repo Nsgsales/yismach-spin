@@ -238,7 +238,10 @@ def rules_sections(camp, x):
             f'Approximate retail value (ARV): {x["arv"]}.',
             ph(camp.get('prize_terms'), 'Gift card conditions: issuer, face values, expiration dates, reservation requirements, '
                'transportation credit terms and geographic limits'),
-            'The prize is not transferable and cannot be redeemed for cash. No substitution is permitted, except that the Sponsor may '
+            (f'Cash option (added December 21, 2026): instead of the prize described above, the winner may choose to receive '
+             f'{camp.get("prize_cash_option")} in cash. Apart from that choice, the prize is not transferable. ' if camp.get('prize_cash_option') else
+             'The prize is not transferable and cannot be redeemed for cash. ') +
+            'No substitution is permitted, except that the Sponsor may '
             'substitute a prize of equal or greater value if any part of the prize becomes unavailable. Gift cards are subject to the '
             'terms of their issuers.',
             ph(camp.get('prize_source'), 'Source of the prizes (donated or purchased)'),

@@ -51,6 +51,7 @@ h1{margin:0;font:700 clamp(30px,4.2vw,64px)/1 var(--display);letter-spacing:.04e
 .winner.on .w-n{transform:scale(1)}
 .winner .w-s{margin:0;font:500 clamp(20px,2.2vw,36px)/1.3 var(--serif);font-style:italic}
 .winner .w-s.named{margin-top:1vh;font:600 clamp(34px,4.6vw,76px)/1.15 var(--serif);font-style:italic;color:#fff3d6}
+.winner .w-prize{margin:1.4vh 0 0;font:500 clamp(18px,1.8vw,28px)/1.35 var(--serif);color:var(--ink)}
 .winner .w-song{margin-top:1.6vh;font:700 13px/1.4 var(--sans);letter-spacing:.08em;color:#f3dca6;min-height:1.4em}
 .winner .w-v{margin-top:1.4vh;font:600 13px/1.5 var(--sans);color:var(--mute)}
 .btn{appearance:none;border:0;border-radius:99px;padding:16px 30px;cursor:pointer;background:var(--gold);color:#1d1407;font:800 13px/1 var(--sans);letter-spacing:.22em;text-transform:uppercase;box-shadow:0 14px 40px -12px rgba(207,169,95,.7)}
@@ -92,7 +93,7 @@ h1{margin:0;font:700 clamp(30px,4.2vw,64px)/1 var(--display);letter-spacing:.04e
       <h1 class="gold" style="margin-top:12px">The Golden Spin</h1>
       <span class="live"><i></i>LIVE DRAWING</span>
     </div>
-    <p class="prize" id="prize">$300 at each of <em>10 top kosher restaurants</em>, plus an Uber ride every night out.</p>
+    <p class="prize" id="prize"><b>$4,500 total:</b> $3,000 in gift cards to <em>10 top kosher restaurants</em> + $1,500 in Uber<span id="cashLine"></span></p>
     <div>
       <div class="reel-label" id="reelLabel">Now passing the pointer</div>
       <div class="reel" style="margin-top:10px"><div class="reel-track" id="reel"></div></div>
@@ -109,6 +110,7 @@ h1{margin:0;font:700 clamp(30px,4.2vw,64px)/1 var(--display);letter-spacing:.04e
     <p class="w-h gold">WINNER!</p>
     <p class="w-n gold" id="wNum">—</p>
     <p class="w-s" id="wSub">Mazel tov to the holder of this number!</p>
+    <p class="w-prize" id="wPrize">$4,500: $3,000 in restaurant gift cards + $1,500 in Uber<span class="cash"></span></p>
     <div class="w-song" id="wSong"></div>
     <div class="w-v" id="wVer"></div>
     <div style="margin-top:3vh;display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
@@ -470,6 +472,7 @@ h1{margin:0;font:700 clamp(30px,4.2vw,64px)/1 var(--display);letter-spacing:.04e
   /* ───────── start ───────── */
   fetch('/api/campaign', { cache: 'no-store' }).then(r => r.json()).then(c => {
     const cp = c.campaign || c;
+    if (cp.prize_cash_option) { const t = ` · or ${cp.prize_cash_option} cash`; $('cashLine').textContent = t; document.querySelector('#wPrize .cash').textContent = t; }
     if (cp.music_source === 'upload' && cp.music_url) { songTitle = cp.music_title || ''; song = new Audio(cp.music_url); song.preload = 'auto'; }
   }).catch(() => {});
   fetch('/api/status', { cache: 'no-store' }).then(r => r.json()).then(s => { if (s.max_tickets && s.max_tickets !== N) { N = s.max_tickets; drawFace(); } }).catch(() => {});

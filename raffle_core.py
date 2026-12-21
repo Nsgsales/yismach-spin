@@ -111,7 +111,7 @@ DEFAULT_CAMPAIGN = {
     "eligible_regions": "the 50 United States and the District of Columbia",
     "exclusions": ("Individuals directly responsible for administering the Giveaway or selecting the winner, and their immediate "
                    "family members (spouse, parents, children, siblings) and household members, are not eligible."),
-    "entries_per_person": 0, "mailin_per_person": 1, "prize_arv": "$4,500 (preliminary)",
+    "entries_per_person": 0, "mailin_per_person": 1, "prize_arv": "$4,500 (preliminary)", "prize_cash_option": "",
     "prize_terms": ("Final gift card terms, including the issuer, expiration dates and any reservation requirements for each "
                     "restaurant, will be published on this page before the drawing."),
     "prize_source": ("The prize gift cards are purchased by the Sponsor or contributed by sponsors. The final source of each "
@@ -139,11 +139,11 @@ PUBLIC_CAMPAIGN_KEYS = ["org_name", "presents", "title", "subtitle", "headline",
                         "start_at", "end_at", "promo_start", "promo_end", "promo_buy", "promo_get", "promo_free_cap", "guess_enabled", "guess_range_prize", "guess_exact_prize", "price_cap", "referral_free_every", "magen_fee", "magen_cap", "half_start", "half_end", "blitz_start", "blitz_end", "dreidel_start", "dreidel_end", "prizes_confirmed", "share_text",
                         "org_legal_name", "org_nonprofit_status", "org_ein", "org_address", "org_email", "org_phone",
                         "campaign_purpose", "campaign_number", "rules_version", "free_entry_enabled", "min_age",
-                        "eligible_regions", "entries_per_person", "mailin_per_person", "prize_arv", "winner_info", "drawing_method"]
+                        "eligible_regions", "entries_per_person", "mailin_per_person", "prize_arv", "prize_cash_option", "winner_info", "drawing_method"]
 
 APPROVAL_STATES = ('not_started', 'in_review', 'approved')
 LEGAL_TEXT_KEYS = ['org_legal_name', 'org_nonprofit_status', 'org_ein', 'org_address', 'org_email', 'org_phone',
-                   'campaign_purpose', 'campaign_number', 'rules_version', 'eligible_regions', 'exclusions', 'prize_arv',
+                   'campaign_purpose', 'campaign_number', 'rules_version', 'eligible_regions', 'exclusions', 'prize_arv', 'prize_cash_option',
                    'prize_terms', 'prize_source', 'drawing_method', 'governing_county', 'auth_language',
                    'marketing_consent_text', 'privacy_retention', 'official_rules', 'free_entry_instructions', 'privacy_policy', 'terms_text',
                    'winner_info']
@@ -411,6 +411,14 @@ def init_db(path):
                         promo_end=(start + timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M'))  # approved 12-21: buy 1 get 5 free, 1 more hour, time limit only
             c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
             c.execute("INSERT INTO settings(key,value) VALUES('promo8_20261221','1')")
+        if CASH_OPTION and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='cash_20261221'").fetchone():
+            row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
+            camp = json.loads(row[0]) if row else {}
+            items = [i for i in (camp.get('prize_items') or []) if 'cash' not in i.lower()]
+            camp.update(prize_cash_option='$3,600', prize_arv='$4,500',
+                        prize_items=items + ["Or $3,600 in cash instead, the winner's choice."])  # approved 12-21 by the organizer
+            c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
+            c.execute("INSERT INTO settings(key,value) VALUES('cash_20261221','1')")
         if GUARD_OFF and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='guard_off_20261217'").fetchone():
             row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
             camp = json.loads(row[0]) if row else {}
@@ -1880,6 +1888,7 @@ def package_of(value):
 DREIDEL_STOP = True  # one-time: end the Chanukah dreidel on the live database when "Call your number" launches
 GUESS_LAUNCH = True  # one-time switch-on of "Call your number" on the live database (init_db)
 GUESS_RANGES = 6
+CASH_OPTION = True  # one-time 12-21: winner may take $3,600 cash instead of the $4,500 prize (approved by the organizer after sales closed)
 PROMO5 = True  # one-time 12-21: buy 1 get 3 free for 1 hour from deploy, first 30 free entries only (init_db)
 PROMO4_LAUNCH = ('2026-12-17T12:45', '2026-12-17T14:00')  # one-time 12-17: buy 2 get 4 free (first 30 free) until 2 PM, on the live database (init_db)
 GUARD_OFF = True  # one-time 12-17: Spin Guard off on the live database (init_db)

@@ -37,6 +37,7 @@ def no_promo(monkeypatch):
     monkeypatch.setattr(core, 'PROMO4_LAUNCH', None)
     monkeypatch.setattr(core, 'PROMO5', False)
     monkeypatch.setattr(core, 'MAKEUP_20261221', ())
+    monkeypatch.setattr(core, 'CASH_OPTION', False)
     monkeypatch.setattr(core, 'GUARD_OFF', False)
     monkeypatch.setattr(core, 'REFERRAL_SINCE', '')
 
@@ -1662,3 +1663,16 @@ def test_makeup_bonus_once(client, tmp_path):
 def test_live_drawing_page(client):
     r = client.get('/live')
     assert r.status_code == 200 and b'LIVE DRAWING' in r.data and b'/api/drawing' in r.data
+
+
+def test_cash_option_switch(client, make, tmp_path, monkeypatch):
+    rules = json.dumps(client.get('/api/legal').json)
+    assert 'cannot be redeemed for cash' in rules and 'Cash option' not in rules
+    spin(client, email='x@example.com')
+    monkeypatch.setattr(core, 'CASH_OPTION', True)
+    c2 = make(tmp_path / 'r.sqlite').test_client()
+    camp = c2.get('/api/campaign').json['campaign']
+    assert camp['prize_cash_option'] == '$3,600' and camp['prize_arv'] == '$4,500'
+    assert camp['prize_items'][-1].startswith('Or $3,600 in cash')
+    rules = json.dumps(c2.get('/api/legal').json)
+    assert 'may choose to receive $3,600 in cash' in rules and 'cannot be redeemed for cash' not in rules
