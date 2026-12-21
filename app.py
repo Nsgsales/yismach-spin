@@ -48,24 +48,6 @@ def create_app(db_path=None):
     print(f' * Payments: {gateway.name}' + {'stripe_live': ' (LIVE: real cards are charged)', 'stripe_test': ' (Stripe TEST mode, no real charges)'}.get(gateway.name, ' (simulated)'))
     login_attempts = defaultdict(deque)
 
-    def makeup():  # one time 12-21: 5 free entries for the 2 buyers who paid after the 30 free ran out
-        try:
-            c = core.connect(db)
-            try:
-                c.execute('BEGIN IMMEDIATE')
-                camp = core.get_campaign(c)
-                ids = core.makeup_bonus(c, camp, core.MAKEUP_20261221)
-                c.commit()
-                for eid in ids:
-                    e = c.execute('SELECT * FROM entries WHERE id=?', (eid,)).fetchone()
-                    core.deliver_email(c, e, camp); c.commit()
-            finally:
-                c.close()
-        except Exception as e:  # noqa: BLE001
-            app.logger.warning('makeup bonus not awarded: %s', e)
-    if core.MAKEUP_20261221:
-        threading.Thread(target=makeup, daemon=True).start()
-
     def connect():
         return core.connect(db)
 

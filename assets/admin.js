@@ -422,8 +422,7 @@
     try {
       const st = await (await fetch('/api/status', { cache: 'no-store' })).json();
       if ($('blastSubject').value || $('blastMsg').value) return;
-      const cq = await (await fetch('/api/campaign', { cache: 'no-store' })).json(), cq2 = cq.campaign || cq;
-      if (cq2.promo_active && cq2.promo_get > 1 && cq2.promo_free_left !== 0) {  // multi-free deal (12-17 buy 2 get 3, 12-21 buy 1 get 3): ready-made announcement
+      if (st.promo_free_left > 0) {  // multi-free deal (12-17 buy 2 get 3, 12-21 buy 1 get 3): ready-made announcement
         const c = await (await fetch('/api/campaign', { cache: 'no-store' })).json(), cp = c.campaign || c;
         const buy = cp.promo_buy || 2, get = cp.promo_get || 1, cap = cp.promo_free_cap, tot = buy + get;
         let u = 'the deadline'; try { u = new Date(cp.promo_ends_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }); } catch {}
@@ -489,7 +488,7 @@
   };
   async function loadWa() {
     let promo = null;
-    try { const c = await (await fetch('/api/campaign', { cache: 'no-store' })).json(), cp = c.campaign || c; if (cp.promo_active && cp.promo_get > 1 && cp.promo_free_left !== 0) promo = waPromo(cp); } catch {}
+    try { const c = await (await fetch('/api/campaign', { cache: 'no-store' })).json(), cp = c.campaign || c; if (cp.promo_free_left > 0) promo = waPromo(cp); } catch {}
     if (!$('waMsg').value) $('waMsg').value = promo || waStore.get('waMsg2', WA_DEFAULT);
     try { S.wa = (await api('/api/admin/contacts')).contacts; renderWa(); } catch (err) { $('waCount').textContent = err.message; }
     smsStatus();
