@@ -339,7 +339,7 @@ h1{margin:0;font:700 clamp(30px,4.2vw,64px)/1 var(--display);letter-spacing:.04e
   let seen = null, revealed = false, result = null;
   function showWinner(number, d) {
     $('wNum').textContent = '№ ' + number;
-    const name = DEMO ? (qs.get('name') || '') : winnerName(number);   // only the host's screen knows the name (signed in to Admin)
+    const name = DEMO ? (holders[number] || qs.get('name') || '') : winnerName(number);   // only the host's screen knows the name (signed in to Admin)
     $('wSub').textContent = DEMO && !name ? 'Rehearsal only. This is not the real drawing.' : name ? `Mazel tov, ${name}!` : 'Mazel tov to the holder of this number!';
     $('wSub').classList.toggle('named', !!name);
     announce(number, name);
@@ -410,6 +410,17 @@ h1{margin:0;font:700 clamp(30px,4.2vw,64px)/1 var(--display);letter-spacing:.04e
     return d;
   }
   let hostBusy = false, hostState = '', winners = [];
+  /* host rehearsal (/live?host=1&demo=1, signed in to Admin): practice spins show the real buyer of the number they land on */
+  const holders = {};
+  async function loadHolders() {
+    try {
+      const d = await adminApi('/api/admin');
+      (d.entries || []).forEach(e => { if ((e.status === 'paid' || e.status === 'free') && e.name) holders[e.number] = String(e.name).trim(); });
+      setStatus(`Rehearsal with real names: ${Object.keys(holders).length} ticket holders loaded.`);
+    } catch (e) {
+      hostEl.className = 'host on'; hostEl.innerHTML = `<h3>Rehearsal</h3><p>To see real names, sign in to <a href="/admin" target="_blank" rel="noopener">Admin</a> in this browser, then reload this page.</p>`;
+    }
+  }
   function winnerName(n) { const e = winners.find(w => w.number === n); return e ? String(e.name || '').trim() : ''; }
   /* after the reveal the Yismach Moshe song starts (no spoken announcement: the name is on screen) */
   function announce() { setTimeout(playSong, 1600); }
@@ -469,7 +480,10 @@ h1{margin:0;font:700 clamp(30px,4.2vw,64px)/1 var(--display);letter-spacing:.04e
     audio(); if (ac && ac.state === 'suspended') ac.resume();
     if (song) { song.muted = true; song.play().then(() => { song.pause(); song.muted = false; song.currentTime = 0; }).catch(() => { song.muted = false; }); }   // unlocks the song for later (phones)
     $('start').hidden = true;
-    if (DEMO) { document.body.classList.add('demo'); $('rehearsal').classList.add('on'); setStatus('Rehearsal mode. Press the button to practise the spin.'); meta(null); addDemoButton(); }
+    if (DEMO) {
+      document.body.classList.add('demo'); $('rehearsal').classList.add('on'); setStatus('Rehearsal mode. Press the button to practise the spin.'); meta(null); addDemoButton();
+      if (HOST) loadHolders();
+    }
   };
   function addDemoButton() {
     const b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Practice spin';
