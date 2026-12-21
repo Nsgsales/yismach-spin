@@ -36,6 +36,7 @@ def no_promo(monkeypatch):
     monkeypatch.setattr(core, 'GUARD_LAUNCH', False)
     monkeypatch.setattr(core, 'PROMO4_LAUNCH', None)
     monkeypatch.setattr(core, 'PROMO5', False)
+    monkeypatch.setattr(core, 'MAKEUP_20261221', ())
     monkeypatch.setattr(core, 'GUARD_OFF', False)
     monkeypatch.setattr(core, 'REFERRAL_SINCE', '')
 
@@ -1643,3 +1644,16 @@ def test_buy_one_get_three_one_hour_from_deploy(client, make, tmp_path, monkeypa
     assert c2.get('/api/status').json['promo_free_left'] is None
     c3 = make(tmp_path / 'r.sqlite').test_client()  # a restart doesn't restart the hour
     assert c3.get('/api/campaign').json['campaign']['promo_start'] == camp['promo_start']
+
+
+def test_makeup_bonus_once(client, tmp_path):
+    r = spin(client, email='j@example.com').json
+    c = core.connect(str(tmp_path / 'r.sqlite'))
+    camp = core.get_campaign(c)
+    ids = core.makeup_bonus(c, camp, (r['number'], 999))
+    c.commit()
+    assert len(ids) == 5
+    rows = c.execute("SELECT number, status, package, amount_cents FROM entries WHERE id IN (%s)" % ','.join('?' * 5), ids).fetchall()
+    assert all(x['status'] == 'free' and x['package'] == 'bonus' and x['amount_cents'] == 0 for x in rows)
+    assert len({x['number'] for x in rows} | {r['number']}) == 6
+    assert core.makeup_bonus(c, camp, (r['number'],)) == []  # only once
