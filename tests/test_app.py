@@ -1634,12 +1634,12 @@ def test_buy_one_get_three_one_hour_from_deploy(client, make, tmp_path, monkeypa
     monkeypatch.setattr(core, 'PROMO5', True)
     c2 = make(tmp_path / 'r.sqlite').test_client()
     camp = c2.get('/api/campaign').json['campaign']
-    assert camp['promo_buy'] == 1 and camp['promo_get'] == 5 and camp['promo_free_cap'] == 30 and camp['promo_free_left'] == 30
+    assert camp['promo_buy'] == 1 and camp['promo_get'] == 5 and camp['promo_free_cap'] == 0 and camp['promo_free_left'] is None
     from datetime import datetime
     s, e = (datetime.fromisoformat(camp[k]) for k in ('promo_start', 'promo_end'))
     assert (e - s).total_seconds() == 3600
     r = spin(c2, email='y@example.com').json
     assert len(r['bonus']) == 5 and r['promo']['buy'] == 1 and r['promo']['get'] == 5
-    assert c2.get('/api/status').json['promo_free_left'] == 25
+    assert c2.get('/api/status').json['promo_free_left'] is None
     c3 = make(tmp_path / 'r.sqlite').test_client()  # a restart doesn't restart the hour
     assert c3.get('/api/campaign').json['campaign']['promo_start'] == camp['promo_start']

@@ -403,6 +403,14 @@ def init_db(path):
             camp.update(promo_get=5)  # changed 12-21 mid-hour: buy 1 get 5 free (6 for the price of 1), same end time and 30-free limit
             c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
             c.execute("INSERT INTO settings(key,value) VALUES('promo6_20261221','1')")
+        if PROMO5 and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='promo8_20261221'").fetchone():
+            row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
+            camp = json.loads(row[0]) if row else {}
+            start = datetime.now(TZ).replace(second=0, microsecond=0)  # another hour from the moment this deploy boots
+            camp.update(promo_buy=1, promo_get=5, promo_free_cap=0, promo_start=start.strftime('%Y-%m-%dT%H:%M'),
+                        promo_end=(start + timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M'))  # approved 12-21: buy 1 get 5 free, 1 more hour, time limit only
+            c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
+            c.execute("INSERT INTO settings(key,value) VALUES('promo8_20261221','1')")
         if GUARD_OFF and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='guard_off_20261217'").fetchone():
             row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
             camp = json.loads(row[0]) if row else {}
