@@ -426,7 +426,9 @@
       const won = await drawnWinner();
       if (won) {  // the drawing is done (12-21): the winner announcement
         $('blastSubject').value = `The Golden Spin winner: ticket #${won}`;
-        $('blastMsg').value = winEmail(won);
+        let who = '';
+        try { const w = ((await api('/api/admin/drawing')).drawing || {}).winner_entries || []; who = String((w[0] || {}).name || '').trim(); } catch {}
+        $('blastMsg').value = winEmail(won, who);
         blastStatus(); return;
       }
       if (await drawingAhead(st)) {  // sold out, drawing not done yet (12-21): the drawing announcement
@@ -509,11 +511,11 @@
   async function drawnWinner() {
     try { const d = (await (await fetch('/api/drawing', { cache: 'no-store' })).json()).drawing; return d && d.drawn_at && d.winners && d.winners.length ? d.winners[0] : null; } catch { return null; }
   }
-  const winEmail = (n) => `We have a winner!\n\nThe winning ticket in The Golden Spin is #${n}. Mazel tov to the winner!\n\nThe drawing was held tonight in shul after Maariv. If you missed it, you can watch the spin here:\nhttps://spin.yismachmosheofwoodmere.com/live\n\nThe prize: $4,500 total, made up of $3,000 in gift cards to 10 top kosher restaurants plus $1,500 in Uber, or $3,600 in cash, the winner's choice.\n\nThe drawing was sealed in advance and can be checked by anyone. The full details are here:\nhttps://spin.yismachmosheofwoodmere.com/api/drawing\n\nAll 360 tickets sold. Thank you to everyone who took part, to our ambassadors, and to everyone who came to watch. Your support means so much to K'hal Yismach Moshe.`;
-  const winWa = (n) => `*WE HAVE A WINNER!*\n\nThe Golden Spin winning ticket is *#${n}*. Mazel tov to the winner!\n\nThe prize: *$4,500 total*: $3,000 in gift cards to 10 top kosher restaurants + $1,500 in Uber, or $3,600 cash.\n\nMissed it? Watch the spin here:\nspin.yismachmosheofwoodmere.com/live\n\nThank you to everyone who took part, to our ambassadors, and to everyone who came to watch. All 360 tickets sold. Your support means so much to K'hal Yismach Moshe.`;
+  const winEmail = (n, who) => `We have a winner!\n\nThe winning ticket in The Golden Spin is #${n}. Mazel tov to ${who || 'the winner'}!\n\nThe drawing was held tonight in shul after Maariv. If you missed it, you can watch the spin here:\nhttps://spin.yismachmosheofwoodmere.com/live\n\nThe prize: $4,500 total, made up of $3,000 in gift cards to 10 top kosher restaurants plus $1,500 in Uber, or $3,600 in cash, the winner's choice.\n\nThe drawing was sealed in advance and can be checked by anyone. The full details are here:\nhttps://spin.yismachmosheofwoodmere.com/api/drawing\n\nAll 360 tickets sold. Thank you to everyone who took part, to our ambassadors, and to everyone who came to watch. Your support means so much to K'hal Yismach Moshe.`;
+  const winWa = (n, who) => `*WE HAVE A WINNER!*\n\nThe Golden Spin winning ticket is *#${n}*. Mazel tov to ${who ? `*${who}*` : 'the winner'}!\n\nThe prize: *$4,500 total*: $3,000 in gift cards to 10 top kosher restaurants + $1,500 in Uber, or $3,600 cash.\n\nMissed it? Watch the spin here:\nspin.yismachmosheofwoodmere.com/live\n\nThank you to everyone who took part, to our ambassadors, and to everyone who came to watch. All 360 tickets sold. Your support means so much to K'hal Yismach Moshe.`;
   async function loadWa() {
     let promo = null;
-    try { const won = await drawnWinner(); if (won) promo = winWa(won); } catch {}
+    try { const won = await drawnWinner(); if (won) { let who = ''; try { const w = ((await api('/api/admin/drawing')).drawing || {}).winner_entries || []; who = String((w[0] || {}).name || '').trim(); } catch {} promo = winWa(won, who); } } catch {}
     try { if (!promo && await drawingAhead(await (await fetch('/api/status', { cache: 'no-store' })).json())) promo = WA_DRAW; } catch {}
     try { const c = await (await fetch('/api/campaign', { cache: 'no-store' })).json(), cp = c.campaign || c; if (!promo && cp.promo_active && cp.promo_get > 1 && cp.promo_free_left !== 0) promo = waPromo(cp); } catch {}
     if (!$('waMsg').value) $('waMsg').value = promo || waStore.get('waMsg2', WA_DEFAULT);
