@@ -566,7 +566,7 @@ function promoPop(c) {
   }
   $('pbGift').textContent = t.gift; $('pbH').textContent = t.h; $('pbS').innerHTML = t.s + (!c.blitz_active && get > 1 && c.promo_free_cap ? ` · <b><span data-free-left>${left ?? c.promo_free_cap}</span> free left</b>` : '');
   $('ppGift').textContent = t.gift; $('ppK').textContent = t.k; $('pp-h').innerHTML = t.hh; $('ppP').innerHTML = t.p; $('promoNote').innerHTML = t.note;
-  const noClock = !c.blitz_active && state.promoBuy === 1;  // buy 1 get 1: no countdown shown
+  const noClock = !c.blitz_active && state.promoBuy === 1 && get === 1;  // buy 1 get 1: no countdown shown
   $('ppClock').style.display = noClock ? 'none' : ''; $('pbLeft').style.display = noClock ? 'none' : '';
   $('ppGoT').textContent = 'Spin now'; state.nudge = false;
   if (c.promo_active && c.promo_free_left === 0 && !c.blitz_active) c = { ...c, promo_active: false };  // all the free entries are claimed
@@ -957,8 +957,9 @@ function reveal(d) {
   const st = $('rStatus'); st.classList.remove('warn');
   if (d.payment_status === 'paid') {
     const mode = d.processor === 'stripe_live' ? '' : d.processor === 'stripe_test' ? ' (Stripe test mode)' : ' (sandbox)';
-    st.textContent = d.email_status === 'sent' ? `Thank you! Donation received${mode}. Your entry confirmation is on its way to your inbox.`
-      : `Thank you! Donation received${mode}. Your entry confirmation is ready.`;
+    st.innerHTML = (d.email_status === 'sent' ? `Thank you! Donation received${mode}. Your entry confirmation is on its way to your inbox.`
+      : `Thank you! Donation received${mode}. Your entry confirmation is ready.`)
+      + `<br><b>Don’t see the email? Please check your spam or junk folder.</b> Your entry is confirmed either way.`;
   } else { st.classList.add('warn'); st.textContent = 'Your number is held, but the payment didn’t go through. Our team will contact you to complete it.'; }
   const rb = $('rBonus'), bonus = d.bonus || [];
   rb.hidden = !(bonus.length || (d.promo && d.promo.one_more));

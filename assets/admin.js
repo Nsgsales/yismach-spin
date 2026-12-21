@@ -422,9 +422,12 @@
     try {
       const st = await (await fetch('/api/status', { cache: 'no-store' })).json();
       if ($('blastSubject').value || $('blastMsg').value) return;
-      if (st.promo_free_left > 0) {  // buy 2 get 3 free (12-17): 5 entries for the price of 2
-        $('blastSubject').value = '🔥 5 entries for the price of 2: Buy 2, get 3 FREE (until 2 PM)';
-        $('blastMsg').value = "We're closing out The Golden Spin, and for the next hour only we're doing our biggest deal ever:\n\n🔥 5 ENTRIES FOR THE PRICE OF 2 🔥\nBuy 2 entries, get 3 more FREE.\n\nThat's 5 chances to win a year of fine dining (10 of New York's top kosher restaurants plus an Uber ride every night out), and you only pay for 2.\n\n⏰ Ends at 2:00 PM today, or as soon as the first 30 free entries are gone, whichever comes first. Once they're gone, they're gone.\n\nSpin twice with the same email and your 3 free entries are added automatically and emailed to you.\n\nThank you for supporting K'hal Yismach Moshe!";
+      if (st.promo_free_left > 0) {  // multi-free deal (12-17 buy 2 get 3, 12-21 buy 1 get 3): ready-made announcement
+        const c = await (await fetch('/api/campaign', { cache: 'no-store' })).json(), cp = c.campaign || c;
+        const buy = cp.promo_buy || 2, get = cp.promo_get || 1, cap = cp.promo_free_cap, tot = buy + get;
+        let u = 'the deadline'; try { u = new Date(cp.promo_ends_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }); } catch {}
+        $('blastSubject').value = `🔥 ${tot} entries for the price of ${buy}: Buy ${buy}, get ${get} FREE (until ${u})`;
+        $('blastMsg').value = `We're closing out The Golden Spin, and for the next hour only:\n\n🔥 ${tot} ENTRIES FOR THE PRICE OF ${buy} 🔥\nBuy ${buy === 1 ? '1 entry' : buy + ' entries'}, get ${get} more FREE.\n\nThat's ${tot} chances to win the grand prize ($300 at each of 10 top kosher restaurants plus Uber rides), and you only pay for ${buy}.\n\n⏰ Ends at ${u} today${cap ? `, or as soon as the first ${cap} free entries are gone, whichever comes first` : ''}.\n\n${buy === 1 ? 'Spin once' : `Spin ${buy} times with the same email`} and your ${get} free entries are added automatically and emailed to you.\n\nThank you for supporting K'hal Yismach Moshe!`;
         blastStatus(); return;
       }
       if (!(st.blitz_active || st.bogo_active || st.dreidel_active || st.guess_active)) {
@@ -478,11 +481,15 @@
   const WA_DEFAULT = `Hi {first}! 🔥 We're closing out the *Golden Spin* and need YOUR help 🙏\n\n👉 Please share your personal link with all your friends & family. For every *2 tickets* sold through it, you get a *FREE entry*! 🎟️\n\n💥 And the most anyone pays now is *$180*, no matter what they spin!\n\nYour link:\n{link}`;
   const waStore = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
   let waDone = new Set(JSON.parse(waStore.get('waDone2', '[]')));
-  const WA_PROMO4 = `🔥 *5 ENTRIES FOR THE PRICE OF 2* 🔥\n\n*Buy 2, get 3 FREE* on the Golden Spin! 🎟️\nPay for 2, get 5 chances to win a year of fine dining.\n\n⏰ Until *2 PM*, or until the first *30 free entries* are gone!\n\n👉 {link}`;
+  const waPromo = (cp) => {
+    const buy = cp.promo_buy || 2, get = cp.promo_get || 1, cap = cp.promo_free_cap, tot = buy + get;
+    let u = ''; try { u = new Date(cp.promo_ends_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }).replace(':00', ''); } catch {}
+    return `🔥 *${tot} ENTRIES FOR THE PRICE OF ${buy}* 🔥\n\n*Buy ${buy}, get ${get} FREE* on the Golden Spin! 🎟️\nPay for ${buy}, get ${tot} chances to win the 10-restaurant prize.\n\n⏰ Until *${u}*${cap ? `, or until the first *${cap} free entries* are gone` : ''}!\n\n👉 {link}`;
+  };
   async function loadWa() {
-    let promo = false;
-    try { promo = (await (await fetch('/api/status', { cache: 'no-store' })).json()).promo_free_left > 0; } catch {}
-    if (!$('waMsg').value) $('waMsg').value = promo ? WA_PROMO4 : waStore.get('waMsg2', WA_DEFAULT);
+    let promo = null;
+    try { const c = await (await fetch('/api/campaign', { cache: 'no-store' })).json(), cp = c.campaign || c; if (cp.promo_free_left > 0) promo = waPromo(cp); } catch {}
+    if (!$('waMsg').value) $('waMsg').value = promo || waStore.get('waMsg2', WA_DEFAULT);
     try { S.wa = (await api('/api/admin/contacts')).contacts; renderWa(); } catch (err) { $('waCount').textContent = err.message; }
     smsStatus();
   }

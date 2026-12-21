@@ -3,7 +3,7 @@
 Payments: simulated, Stripe TEST mode, or Stripe LIVE mode. Live needs live keys AND RAFFLE_LIVE_PAYMENTS=1.
 """
 import base64, copy, hashlib, hmac, html, json, os, re, secrets, smtplib, sqlite3, time, urllib.parse, urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from zoneinfo import ZoneInfo
 
@@ -389,6 +389,14 @@ def init_db(path):
             camp.update(promo_get=3)  # changed 12-17 1 PM: buy 2 get 3 free (5 for the price of 2), same end time and 30-free limit
             c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
             c.execute("INSERT INTO settings(key,value) VALUES('promo3_20261217','1')")
+        if PROMO5 and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='promo5_20261221'").fetchone():
+            row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
+            camp = json.loads(row[0]) if row else {}
+            start = datetime.now(TZ).replace(second=0, microsecond=0)  # starts the moment this deploy boots, runs exactly 1 hour
+            camp.update(promo_buy=1, promo_get=3, promo_free_cap=30, promo_start=start.strftime('%Y-%m-%dT%H:%M'),
+                        promo_end=(start + timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M'))  # approved 12-21: buy 1 get 3 free, first 30 free only
+            c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
+            c.execute("INSERT INTO settings(key,value) VALUES('promo5_20261221','1')")
         if GUARD_OFF and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='guard_off_20261217'").fetchone():
             row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
             camp = json.loads(row[0]) if row else {}
@@ -1829,6 +1837,7 @@ def package_of(value):
 DREIDEL_STOP = True  # one-time: end the Chanukah dreidel on the live database when "Call your number" launches
 GUESS_LAUNCH = True  # one-time switch-on of "Call your number" on the live database (init_db)
 GUESS_RANGES = 6
+PROMO5 = True  # one-time 12-21: buy 1 get 3 free for 1 hour from deploy, first 30 free entries only (init_db)
 PROMO4_LAUNCH = ('2026-12-17T12:45', '2026-12-17T14:00')  # one-time 12-17: buy 2 get 4 free (first 30 free) until 2 PM, on the live database (init_db)
 GUARD_OFF = True  # one-time 12-17: Spin Guard off on the live database (init_db)
 GUARD_LAUNCH = True  # one-time 2026-12-16: price cap off, Spin Guard $36 / $180 on, on the live database (init_db)

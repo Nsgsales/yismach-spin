@@ -35,6 +35,7 @@ def no_promo(monkeypatch):
     monkeypatch.setattr(core, 'CAP_LAUNCH', False)
     monkeypatch.setattr(core, 'GUARD_LAUNCH', False)
     monkeypatch.setattr(core, 'PROMO4_LAUNCH', None)
+    monkeypatch.setattr(core, 'PROMO5', False)
     monkeypatch.setattr(core, 'GUARD_OFF', False)
     monkeypatch.setattr(core, 'REFERRAL_SINCE', '')
 
@@ -1626,3 +1627,19 @@ def test_guard_off_switch(client, make, tmp_path, monkeypatch):
     assert camp['magen_fee'] == 0 and camp['price_cap'] == 0
     assert spin(c2, email='g@example.com', package='magen').status_code != 200 or spin(c2, email='h@example.com', package='magen').json.get('package') != 'magen'
     assert 'Spin Guard' not in json.dumps(c2.get('/api/legal').json)
+
+
+def test_buy_one_get_three_one_hour_from_deploy(client, make, tmp_path, monkeypatch):
+    spin(client, email='x@example.com')
+    monkeypatch.setattr(core, 'PROMO5', True)
+    c2 = make(tmp_path / 'r.sqlite').test_client()
+    camp = c2.get('/api/campaign').json['campaign']
+    assert camp['promo_buy'] == 1 and camp['promo_get'] == 3 and camp['promo_free_cap'] == 30 and camp['promo_free_left'] == 30
+    from datetime import datetime
+    s, e = (datetime.fromisoformat(camp[k]) for k in ('promo_start', 'promo_end'))
+    assert (e - s).total_seconds() == 3600
+    r = spin(c2, email='y@example.com').json
+    assert len(r['bonus']) == 3 and r['promo']['buy'] == 1 and r['promo']['get'] == 3
+    assert c2.get('/api/status').json['promo_free_left'] == 27
+    c3 = make(tmp_path / 'r.sqlite').test_client()  # a restart doesn't restart the hour
+    assert c3.get('/api/campaign').json['campaign']['promo_start'] == camp['promo_start']
