@@ -411,21 +411,8 @@ h1{margin:0;font:700 clamp(30px,4.2vw,64px)/1 var(--display);letter-spacing:.04e
   }
   let hostBusy = false, hostState = '', winners = [];
   function winnerName(n) { const e = winners.find(w => w.number === n); return e ? String(e.name || '').trim() : ''; }
-  /* the announcer: says the number (and the name, on the host screen), then the Yismach Moshe song starts */
-  function announce(number, name) {
-    const said = `The winner of the Golden Spin is number ${number}!` + (name ? ` Mazel tov, ${name}!` : '');
-    let started = false; const go = () => { if (!started) { started = true; playSong(); } };
-    try {
-      if (!window.speechSynthesis) throw new Error('no voice');
-      speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(said); u.rate = .92; u.pitch = 1; u.volume = 1; u.lang = 'en-US';
-      const v = speechSynthesis.getVoices().find(x => /en[-_]US/i.test(x.lang) && /Google|Samantha|Aria|Jenny|Guy|Daniel|Alex/i.test(x.name)) || speechSynthesis.getVoices().find(x => /^en/i.test(x.lang));
-      if (v) u.voice = v;
-      u.onend = () => setTimeout(go, 300); u.onerror = go;
-      setTimeout(() => speechSynthesis.speak(u), 1400);   // after the fanfare
-      setTimeout(go, 1400 + said.length * 95 + 2500);     // the song starts even if the voice never finishes
-    } catch (e) { setTimeout(go, 1600); }
-  }
+  /* after the reveal the Yismach Moshe song starts (no spoken announcement: the name is on screen) */
+  function announce() { setTimeout(playSong, 1600); }
   async function hostPanel() {
     if (!HOST || hostBusy) return;
     let st;
