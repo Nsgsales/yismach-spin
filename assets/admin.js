@@ -423,6 +423,17 @@
       const st = await (await fetch('/api/status', { cache: 'no-store' })).json();
       if ($('blastSubject').value || $('blastMsg').value) return;
       const cq = await (await fetch('/api/campaign', { cache: 'no-store' })).json(), cq2 = cq.campaign || cq;
+      const won = await drawnWinner();
+      if (won) {  // the drawing is done (12-21): the winner announcement
+        $('blastSubject').value = `The Golden Spin winner: ticket #${won}`;
+        $('blastMsg').value = winEmail(won);
+        blastStatus(); return;
+      }
+      if (await drawingAhead(st)) {  // sold out, drawing not done yet (12-21): the drawing announcement
+        $('blastSubject').value = 'The Golden Spin is sold out: drawing today after Maariv';
+        $('blastMsg').value = DRAW_EMAIL;
+        blastStatus(); return;
+      }
       if (cq2.promo_active && cq2.promo_get > 1 && cq2.promo_free_left !== 0) {  // multi-free deal (12-17 buy 2 get 3, 12-21 buy 1 get 3): ready-made announcement
         const c = await (await fetch('/api/campaign', { cache: 'no-store' })).json(), cp = c.campaign || c;
         const buy = cp.promo_buy || 2, get = cp.promo_get || 1, cap = cp.promo_free_cap, tot = buy + get;
@@ -487,9 +498,24 @@
     let u = ''; try { u = new Date(cp.promo_ends_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }).replace(':00', ''); } catch {}
     return `🔥 *${tot} ENTRIES FOR THE PRICE OF ${buy}* 🔥\n\n*Buy ${buy}, get ${get} FREE* on the Golden Spin! 🎟️\nPay for ${buy}, get ${tot} chances to win the 10-restaurant prize.\n\n⏰ Until *${u}*${cap ? `, or until the first *${cap} free entries* are gone` : ''}!\n\n👉 {link}`;
   };
+  /* sold out and the drawing hasn't happened yet: the announcement comes ready to send */
+  async function drawingAhead(st) {
+    if (!st || st.sales_open || st.remaining !== 0) return false;
+    try { const d = (await (await fetch('/api/drawing', { cache: 'no-store' })).json()).drawing; return !(d && d.drawn_at); } catch { return false; }
+  }
+  const DRAW_EMAIL = "The Golden Spin is SOLD OUT!\n\nThank you to everyone who took part and to all our ambassadors. All 360 numbers are gone.\n\nThe drawing is TODAY, Monday, in shul, right after Maariv, at about 4:45 PM.\n\nCan't make it? Watch it live on your phone or computer. The wheel spins on your screen at the same moment it spins in shul:\nhttps://spin.yismachmosheofwoodmere.com/live\n\nThe prize: $4,500 total: $3,000 in gift cards to 10 top kosher restaurants plus $1,500 in Uber, or $3,600 in cash, the winner's choice.\n\nYour entry numbers are in your confirmation emails. If you can't find them, please check your spam or junk folder.\n\nGood luck to everyone, and thank you for supporting K'hal Yismach Moshe!";
+  const WA_DRAW = "*THE GOLDEN SPIN IS SOLD OUT!*\n\nThank you to everyone who took part. All 360 numbers are gone.\n\n*The drawing is TODAY in shul, right after Maariv, at about 4:45 PM.*\n\nCan't make it? Watch it live on your phone. The wheel spins on your screen at the same moment:\nspin.yismachmosheofwoodmere.com/live\n\nThe prize: *$4,500 total*: $3,000 in gift cards to 10 top kosher restaurants + $1,500 in Uber, or $3,600 cash.\n\nGood luck to everyone!";
+  /* the drawing is done: the winning ticket number, else null */
+  async function drawnWinner() {
+    try { const d = (await (await fetch('/api/drawing', { cache: 'no-store' })).json()).drawing; return d && d.drawn_at && d.winners && d.winners.length ? d.winners[0] : null; } catch { return null; }
+  }
+  const winEmail = (n) => `We have a winner!\n\nThe winning ticket in The Golden Spin is #${n}. Mazel tov to the winner!\n\nThe drawing was held tonight in shul after Maariv. If you missed it, you can watch the spin here:\nhttps://spin.yismachmosheofwoodmere.com/live\n\nThe prize: $4,500 total, made up of $3,000 in gift cards to 10 top kosher restaurants plus $1,500 in Uber, or $3,600 in cash, the winner's choice.\n\nThe drawing was sealed in advance and can be checked by anyone. The full details are here:\nhttps://spin.yismachmosheofwoodmere.com/api/drawing\n\nAll 360 tickets sold. Thank you to everyone who took part, to our ambassadors, and to everyone who came to watch. Your support means so much to K'hal Yismach Moshe.`;
+  const winWa = (n) => `*WE HAVE A WINNER!*\n\nThe Golden Spin winning ticket is *#${n}*. Mazel tov to the winner!\n\nThe prize: *$4,500 total*: $3,000 in gift cards to 10 top kosher restaurants + $1,500 in Uber, or $3,600 cash.\n\nMissed it? Watch the spin here:\nspin.yismachmosheofwoodmere.com/live\n\nThank you to everyone who took part, to our ambassadors, and to everyone who came to watch. All 360 tickets sold. Your support means so much to K'hal Yismach Moshe.`;
   async function loadWa() {
     let promo = null;
-    try { const c = await (await fetch('/api/campaign', { cache: 'no-store' })).json(), cp = c.campaign || c; if (cp.promo_active && cp.promo_get > 1 && cp.promo_free_left !== 0) promo = waPromo(cp); } catch {}
+    try { const won = await drawnWinner(); if (won) promo = winWa(won); } catch {}
+    try { if (!promo && await drawingAhead(await (await fetch('/api/status', { cache: 'no-store' })).json())) promo = WA_DRAW; } catch {}
+    try { const c = await (await fetch('/api/campaign', { cache: 'no-store' })).json(), cp = c.campaign || c; if (!promo && cp.promo_active && cp.promo_get > 1 && cp.promo_free_left !== 0) promo = waPromo(cp); } catch {}
     if (!$('waMsg').value) $('waMsg').value = promo || waStore.get('waMsg2', WA_DEFAULT);
     try { S.wa = (await api('/api/admin/contacts')).contacts; renderWa(); } catch (err) { $('waCount').textContent = err.message; }
     smsStatus();

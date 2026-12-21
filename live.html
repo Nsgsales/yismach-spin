@@ -134,7 +134,8 @@ h1{margin:0;font:700 clamp(30px,4.2vw,64px)/1 var(--display);letter-spacing:.04e
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const qs = new URLSearchParams(location.search), HOST = qs.has('host'), DEMO = qs.has('demo') || qs.has('rehearsal');
+  let HOST = new URLSearchParams(location.search).has('host');
+  const qs = new URLSearchParams(location.search), DEMO = qs.has('demo') || qs.has('rehearsal');
   const SPIN_MS = 30000;   // the whole spin: fast at first, the last few seconds crawl number by number
   const TURNS = 20;        // full turns before it lands
   let N = 360;
@@ -431,6 +432,7 @@ h1{margin:0;font:700 clamp(30px,4.2vw,64px)/1 var(--display);letter-spacing:.04e
     let st;
     try { st = await adminApi('/api/admin/drawing'); }
     catch (e) {
+      if (!qs.has('host')) return;
       if (hostState !== 'signin') { hostState = 'signin'; hostEl.className = 'host on'; hostEl.innerHTML = `<h3>Host controls</h3><p>Sign in to <a href="/admin" target="_blank" rel="noopener">Admin</a> in this browser, then reload this page.</p>`; }
       return;
     }
@@ -447,15 +449,16 @@ h1{margin:0;font:700 clamp(30px,4.2vw,64px)/1 var(--display);letter-spacing:.04e
     } else if (key === 'open') {
       hostEl.innerHTML = `<h3>Host controls</h3><p>Entries are still open. Close sales in Admin first (it closes by itself when all 360 are sold).</p>`;
     } else if (key === 'draw') {
-      hostEl.innerHTML = `<h3>Host controls · step 2 of 2</h3><p>Roll 3 dice on camera, type the result, then press <b>SPIN</b>. The drawing runs once and the wheel lands on the winner for everyone watching.</p>
-        <div class="row"><input id="hDice" placeholder="e.g. 4 2 6" autocomplete="off" inputmode="numeric"><button class="btn" id="hDraw">Spin!</button></div>`;
+      hostEl.innerHTML = `<h3>Host controls · step 2 of 2</h3><p>If you rolled dice, type them in (optional), then press <b>SPIN</b>. The drawing runs once and the wheel lands on the winner for everyone watching.</p>
+        <div class="row"> <input id="hDice" placeholder="Dice (optional), e.g. 4 2 6" autocomplete="off" inputmode="numeric"><button class="btn" id="hDraw">Spin!</button></div>`;
+      setTimeout(() => hostEl.scrollIntoView({ behavior: 'smooth', block: 'center' }), 300);
       $('hDraw').onclick = async () => {
-        const v = $('hDice').value.trim();
-        if (!v) { alert('Type the dice result first.'); return; }
-        if (!confirm(`Run the drawing with the dice “${v}”? It can only be done once.`)) return;
+        const typed = $('hDice').value.trim();
+        const v = typed || `pressed at ${new Date().toISOString()}`;
+        if (!confirm(`Spin for real now? This picks the winner and can only be done once.`)) return;
         hostBusy = true; $('hDraw').disabled = true;
         try {
-          const r = await adminApi('/api/admin/drawing/draw', { public_entropy: `Dice rolled live: ${v}` });
+          const r = await adminApi('/api/admin/drawing/draw', { public_entropy: typed ? `Dice rolled live: ${v}` : `Spin ${v}` });
           const d = (await (await fetch('/api/drawing', { cache: 'no-store' })).json()).drawing;
           try { winners = (await adminApi('/api/admin/drawing')).drawing.winner_entries || []; } catch (e) { /* name stays off screen */ }
           result = { number: r.winners[0], d }; revealed = true; seen = 'drawn';
@@ -492,6 +495,8 @@ h1{margin:0;font:700 clamp(30px,4.2vw,64px)/1 var(--display);letter-spacing:.04e
     const b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Practice spin';
     b.onclick = demoSpin; statusEl.after(b);
   }
+  /* signed in to Admin in this browser? then the spin controls show without ?host=1 */
+  if (!HOST) adminApi('/api/admin/me').then(() => { HOST = true; hostPanel(); }).catch(() => {});
   poll();
 })();
 </script>
