@@ -17,71 +17,87 @@
   --serif:'Cormorant Garamond',Georgia,serif;--display:'Cinzel',Georgia,serif;--sans:Manrope,system-ui,sans-serif}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--sans);overflow:hidden}
-body{background:radial-gradient(ellipse 60% 55% at 50% 50%,rgba(195,154,78,.16),transparent 70%),radial-gradient(ellipse 50% 50% at 90% 10%,rgba(124,21,38,.25),transparent 70%),var(--bg)}
+body{background:radial-gradient(ellipse 70% 60% at 30% 50%,rgba(195,154,78,.16),transparent 70%),radial-gradient(ellipse 50% 50% at 85% 20%,rgba(124,21,38,.25),transparent 70%),var(--bg)}
 .gold{background:var(--gold);-webkit-background-clip:text;background-clip:text;color:transparent}
-.show{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100svh;padding:2.2vh 3vw;gap:1.6vh}
-.top{display:flex;align-items:center;justify-content:center;gap:18px;flex-wrap:wrap;text-align:center}
-.top img{width:52px;height:52px}
-.top small{display:block;font:700 12px/1.3 var(--sans);letter-spacing:.32em;text-transform:uppercase;color:var(--mute)}
-h1{margin:0;font:700 clamp(28px,3.6vw,56px)/1 var(--display);letter-spacing:.04em}
-.live{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border:1px solid var(--line);border-radius:99px;font:800 12px/1 var(--sans);letter-spacing:.28em;color:#ffb3b3}
+.show{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);height:100svh;gap:2vw;padding:2.5vh 3vw;align-items:center}
+.wheel-wrap{position:relative;height:100%;display:grid;place-items:center;min-height:0}
+#wheel{width:min(94vh,100%);aspect-ratio:1;display:block}
+.side{display:flex;flex-direction:column;justify-content:center;gap:2.4vh;min-width:0;text-align:center}
+.brand{display:flex;align-items:center;justify-content:center;gap:14px}
+.brand img{width:54px;height:54px}
+.brand small{display:block;font:700 12px/1.3 var(--sans);letter-spacing:.32em;text-transform:uppercase;color:var(--mute)}
+h1{margin:0;font:700 clamp(30px,4.2vw,64px)/1 var(--display);letter-spacing:.04em}
+.live{display:inline-flex;align-items:center;gap:8px;margin-top:10px;padding:6px 14px;border:1px solid var(--line);border-radius:99px;font:800 12px/1 var(--sans);letter-spacing:.28em;color:#ffb3b3}
 .live i{width:9px;height:9px;border-radius:50%;background:#ff3b3b;box-shadow:0 0 12px #ff3b3b;animation:blink 1.2s infinite}
 @keyframes blink{50%{opacity:.25}}
-.stage{position:relative;min-height:0;overflow:hidden}
-#drum{position:absolute;inset:0;width:100%;height:100%;display:block}
-.bottom{display:grid;gap:1.2vh;justify-items:center;text-align:center}
-.prize{margin:0;font:500 clamp(17px,1.5vw,24px)/1.35 var(--serif)}
+.prize{margin:0;font:500 clamp(18px,1.7vw,28px)/1.35 var(--serif);color:var(--ink)}
 .prize em{font-style:italic}
-.status{margin:0;min-height:1.3em;font:500 clamp(20px,2vw,32px)/1.3 var(--serif);font-style:italic}
-.meta{font:600 12.5px/1.5 var(--sans);color:var(--mute);letter-spacing:.03em;max-width:900px}
+/* the reel: the numbers passing under the pointer, magnified */
+.reel{position:relative;height:clamp(130px,22vh,240px);overflow:hidden;border:1px solid var(--line);border-radius:24px;background:linear-gradient(180deg,rgba(0,0,0,.55),rgba(30,20,8,.5) 50%,rgba(0,0,0,.55));
+  -webkit-mask:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent);mask:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent)}
+.reel::before{content:'';position:absolute;left:50%;top:0;bottom:0;width:clamp(150px,13vw,250px);transform:translateX(-50%);border-left:2px solid rgba(243,220,166,.55);border-right:2px solid rgba(243,220,166,.55);background:rgba(243,220,166,.06)}
+.reel-track{position:absolute;inset:0}
+.reel-track span{position:absolute;top:50%;left:50%;width:clamp(150px,13vw,250px);margin-left:calc(clamp(150px,13vw,250px) / -2);text-align:center;font:600 clamp(70px,8.5vw,150px)/1 var(--serif);font-variant-numeric:lining-nums tabular-nums;transform:translateY(-50%);will-change:transform}
+.reel-label{font:800 12px/1 var(--sans);letter-spacing:.32em;text-transform:uppercase;color:var(--mute)}
+.status{min-height:2.6em;margin:0;font:500 clamp(18px,1.8vw,30px)/1.3 var(--serif);font-style:italic;color:var(--ink)}
+.meta{font:600 13px/1.5 var(--sans);color:var(--mute);letter-spacing:.04em}
 .meta code{font:12px/1.4 ui-monospace,Menlo,monospace;color:#e9d6a6;word-break:break-all}
-.btn{appearance:none;border:0;border-radius:99px;padding:15px 30px;cursor:pointer;background:var(--gold);color:#1d1407;font:800 13px/1 var(--sans);letter-spacing:.22em;text-transform:uppercase;box-shadow:0 14px 40px -12px rgba(207,169,95,.7)}
-.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);box-shadow:none}
-.btn:disabled{opacity:.45;cursor:not-allowed}
-.host{display:none;width:min(720px,100%);border:1px dashed rgba(243,220,166,.4);border-radius:18px;padding:14px 16px;text-align:left;background:rgba(0,0,0,.35)}
-.host.on{display:block}
-.host h3{margin:0 0 6px;font:800 12px/1 var(--sans);letter-spacing:.28em;text-transform:uppercase;color:var(--mute)}
-.host p{margin:0 0 10px;font:500 14px/1.45 var(--sans)}
-.host .row{display:flex;gap:10px;flex-wrap:wrap}
-.host input{flex:1;min-width:180px;padding:13px 16px;border-radius:12px;border:1px solid var(--line);background:#0d0b09;color:var(--ink);font:700 20px/1 var(--sans);letter-spacing:.12em}
-.host a{color:#f3dca6}
-.rehearsal{display:none;margin:0 auto;padding:7px 16px;border-radius:99px;background:#7c1526;color:#fff;font:800 11px/1.2 var(--sans);letter-spacing:.26em;text-transform:uppercase;text-align:center}
-.rehearsal.on{display:inline-block}
 /* winner reveal */
-.winner{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 50% 45%,rgba(40,26,8,.84),rgba(3,3,6,.95) 70%);opacity:0;pointer-events:none;transition:opacity .9s ease;z-index:20;text-align:center;padding:4vh 4vw}
+.winner{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 50% 45%,rgba(40,26,8,.82),rgba(3,3,6,.94) 70%);opacity:0;pointer-events:none;transition:opacity .9s ease;z-index:20;text-align:center;padding:4vh 4vw}
 .winner.on{opacity:1;pointer-events:auto}
-.winner .w-k{font:800 clamp(13px,1.2vw,19px)/1.3 var(--sans);letter-spacing:.45em;text-transform:uppercase;color:var(--mute)}
+.winner .w-k{font:800 clamp(14px,1.3vw,20px)/1 var(--sans);letter-spacing:.5em;text-transform:uppercase;color:var(--mute)}
 .winner .w-h{margin:2vh 0 0;font:700 clamp(54px,8vw,140px)/1 var(--display);letter-spacing:.06em}
-.winner .w-n{margin:0;font:700 clamp(120px,24vh,300px)/1.05 var(--display);filter:drop-shadow(0 20px 80px rgba(243,220,166,.45));transform:scale(.6);transition:transform 1.4s cubic-bezier(.2,1.4,.3,1)}
+.winner .w-n{margin:0;font:600 clamp(170px,30vh,360px)/1 var(--serif);font-variant-numeric:lining-nums tabular-nums;filter:drop-shadow(0 20px 80px rgba(243,220,166,.45));transform:scale(.6);transition:transform 1.4s cubic-bezier(.2,1.4,.3,1)}
 .winner.on .w-n{transform:scale(1)}
 .winner .w-s{margin:0;font:500 clamp(20px,2.2vw,36px)/1.3 var(--serif);font-style:italic}
+.winner .w-s.named{margin-top:1vh;font:600 clamp(34px,4.6vw,76px)/1.15 var(--serif);font-style:italic;color:#fff3d6}
 .winner .w-song{margin-top:1.6vh;font:700 13px/1.4 var(--sans);letter-spacing:.08em;color:#f3dca6;min-height:1.4em}
-.winner .w-v{margin-top:1.4vh;font:600 12.5px/1.5 var(--sans);color:var(--mute)}
-.start{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:rgba(3,3,6,.9);text-align:center;padding:24px}
-.start p{max-width:520px;margin:16px auto 22px;font:500 20px/1.4 var(--serif)}
+.winner .w-v{margin-top:1.4vh;font:600 13px/1.5 var(--sans);color:var(--mute)}
+.btn{appearance:none;border:0;border-radius:99px;padding:16px 30px;cursor:pointer;background:var(--gold);color:#1d1407;font:800 13px/1 var(--sans);letter-spacing:.22em;text-transform:uppercase;box-shadow:0 14px 40px -12px rgba(207,169,95,.7)}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);box-shadow:none}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+/* host panel (only on /live?host=1, for the person running the drawing) */
+.host{display:none;border:1px dashed rgba(243,220,166,.4);border-radius:18px;padding:16px;text-align:left;background:rgba(0,0,0,.35)}
+.host.on{display:block}
+.host h3{margin:0 0 8px;font:800 12px/1 var(--sans);letter-spacing:.28em;text-transform:uppercase;color:var(--mute)}
+.host p{margin:0 0 10px;font:500 14px/1.45 var(--sans);color:var(--ink)}
+.host .row{display:flex;gap:10px;flex-wrap:wrap}
+.host input{flex:1;min-width:180px;padding:14px 16px;border-radius:12px;border:1px solid var(--line);background:#0d0b09;color:var(--ink);font:700 20px/1 var(--sans);letter-spacing:.12em}
+.host a{color:#f3dca6}
+.rehearsal{position:fixed;top:14px;left:50%;transform:translateX(-50%);max-width:calc(100% - 32px);text-align:center;line-height:1.3;z-index:30;padding:8px 18px;border-radius:99px;background:#7c1526;color:#fff;font:800 12px/1 var(--sans);letter-spacing:.3em;display:none}
+.rehearsal.on{display:block}
+/* start overlay: a click is needed before the browser lets the page play sound */
+.start{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:rgba(3,3,6,.88);text-align:center;padding:24px}
+.start p{max-width:520px;margin:16px auto 22px;font:500 20px/1.4 var(--serif);color:var(--ink)}
 .start[hidden]{display:none}
 @media (max-width:860px),(orientation:portrait){
+  body.demo .show{padding-top:56px}
+  .rehearsal{font-size:10.5px;letter-spacing:.2em}
   html,body{overflow:auto;height:auto}
-  .show{height:auto;min-height:100svh;grid-template-rows:auto auto auto;padding:14px 16px;gap:12px}
-  .top img{width:38px;height:38px}
-  .stage{aspect-ratio:1/1.05}
+  .show{grid-template-columns:1fr;height:auto;min-height:100svh;padding:16px;gap:16px}
+  .wheel-wrap{height:auto}
+  #wheel{width:min(100%,62svh)}
+  .side{order:-1;gap:14px}
+  .brand img{width:40px;height:40px}
 }
 </style>
 </head>
 <body>
+<div class="rehearsal" id="rehearsal">Rehearsal · not the real drawing</div>
 <main class="show">
-  <header class="top">
-    <img src="/assets/logo.png" alt="">
-    <div><small>K’hal Yismach Moshe</small><h1 class="gold">The Golden Spin</h1></div>
-    <span class="live"><i></i>LIVE DRAWING</span>
-    <div style="flex-basis:100%;height:0"></div>
-    <span class="rehearsal" id="rehearsal">Rehearsal · not the real drawing</span>
-  </header>
-  <div class="stage"><canvas id="drum" aria-label="The drum with all 360 entry numbers, seen through the window"></canvas></div>
-  <section class="bottom">
-    <p class="prize">$300 at each of <em>10 top kosher restaurants</em>, plus an Uber ride every night out.</p>
+  <div class="wheel-wrap"><canvas id="wheel" aria-label="Prize wheel with the 360 entry numbers"></canvas></div>
+  <section class="side">
+    <div>
+      <div class="brand"><img src="/assets/logo.png" alt=""><div><small>K’hal Yismach Moshe</small></div></div>
+      <h1 class="gold" style="margin-top:12px">The Golden Spin</h1>
+      <span class="live"><i></i>LIVE DRAWING</span>
+    </div>
+    <p class="prize" id="prize">$300 at each of <em>10 top kosher restaurants</em>, plus an Uber ride every night out.</p>
+    <div>
+      <div class="reel-label" id="reelLabel">Now passing the pointer</div>
+      <div class="reel" style="margin-top:10px"><div class="reel-track" id="reel"></div></div>
+    </div>
     <p class="status" id="status">Loading…</p>
-    <div id="actions"></div>
     <div class="host" id="host"></div>
     <div class="meta" id="meta"></div>
   </section>
@@ -95,10 +111,10 @@ h1{margin:0;font:700 clamp(28px,3.6vw,56px)/1 var(--display);letter-spacing:.04e
     <p class="w-s" id="wSub">Mazel tov to the holder of this number!</p>
     <div class="w-song" id="wSong"></div>
     <div class="w-v" id="wVer"></div>
-    <div style="margin-top:2.6vh;display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
-      <button class="btn ghost" id="songBtn">Stop the music</button>
+    <div style="margin-top:3vh;display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
+      <button class="btn ghost" id="songBtn" hidden>Stop the music</button>
       <button class="btn ghost" id="replay">Replay the spin</button>
-      <button class="btn ghost" id="close">Back to the drum</button>
+      <button class="btn ghost" id="close">Back to the wheel</button>
     </div>
   </div>
 </div>
@@ -107,7 +123,7 @@ h1{margin:0;font:700 clamp(28px,3.6vw,56px)/1 var(--display);letter-spacing:.04e
   <div>
     <img src="/assets/logo.png" alt="" width="72" height="72">
     <h1 class="gold" style="margin-top:12px">The Golden Spin</h1>
-    <p>Live drawing. Tap below to join with sound. The drum spins on everyone’s screen at the same time.</p>
+    <p>Live drawing. Tap below to join with sound. The wheel spins on everyone’s screen at the same time.</p>
     <button class="btn" id="startBtn">Join the live drawing</button>
   </div>
 </div>
@@ -118,11 +134,11 @@ h1{margin:0;font:700 clamp(28px,3.6vw,56px)/1 var(--display);letter-spacing:.04e
   const $ = (id) => document.getElementById(id);
   const qs = new URLSearchParams(location.search), HOST = qs.has('host'), DEMO = qs.has('demo') || qs.has('rehearsal');
   const SPIN_MS = 30000;   // the whole spin: fast at first, the last few seconds crawl number by number
-  const TURNS = 8;         // times every number passes the window before it lands
+  const TURNS = 20;        // full turns before it lands
   let N = 360;
 
-  /* ───────── sound (Web Audio, no files) + the Yismach Moshe song at the end ───────── */
-  let ac = null, master = null, song = null, songUrl = '', songTitle = '';
+  /* ───────── sound (Web Audio, no files) ───────── */
+  let ac = null, master = null;
   function audio() {
     if (ac) return ac;
     try { ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.gain.value = .9; master.connect(ac.destination); } catch (e) { ac = null; }
@@ -133,11 +149,11 @@ h1{margin:0;font:700 clamp(28px,3.6vw,56px)/1 var(--display);letter-spacing:.04e
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const s = ac.createBufferSource(); s.buffer = b; return s;
   }
-  function tick(loud) {
+  function tick(loud) {   // the flapper clicking over a peg
     if (!ac) return;
     const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
     o.type = 'square'; o.frequency.setValueAtTime(loud ? 1900 : 1500, t); o.frequency.exponentialRampToValueAtTime(500, t + .03);
-    g.gain.setValueAtTime(loud ? .24 : .08, t); g.gain.exponentialRampToValueAtTime(.0001, t + .045);
+    g.gain.setValueAtTime(loud ? .22 : .09, t); g.gain.exponentialRampToValueAtTime(.0001, t + .045);
     o.connect(g).connect(master); o.start(t); o.stop(t + .05);
   }
   function drumHit(vol) {
@@ -154,151 +170,206 @@ h1{margin:0;font:700 clamp(28px,3.6vw,56px)/1 var(--display);letter-spacing:.04e
     g.gain.setValueAtTime(.9, t); g.gain.exponentialRampToValueAtTime(.0001, t + .8);
     o.connect(g).connect(master); o.start(t); o.stop(t + .85);
   }
+  let song = null, songTitle = '';
   function playSong() {
     if (!song) return;
     try { song.currentTime = 0; song.volume = 1; } catch (e) { /* not loaded yet */ }
-    song.play().then(() => { $('wSong').textContent = songTitle ? `♪ ${songTitle}` : '♪'; $('songBtn').hidden = false; $('songBtn').textContent = 'Stop the music'; }).catch(() => { $('songBtn').hidden = false; $('songBtn').textContent = 'Play the song'; });
+    song.play().then(() => { $('wSong').textContent = songTitle ? `♪ ${songTitle}` : '♪'; $('songBtn').hidden = false; $('songBtn').textContent = 'Stop the music'; })
+      .catch(() => { $('songBtn').hidden = false; $('songBtn').textContent = 'Play the song'; });
   }
   function stopSong() { if (song) song.pause(); $('songBtn').textContent = 'Play the song'; }
-  $('songBtn').onclick = () => { if (song && !song.paused) stopSong(); else { $('songBtn').textContent = 'Stop the music'; playSong(); } };
-  $('songBtn').hidden = true;
-
-  /* ───────── the drum: all the numbers on a turning cylinder, seen through a gold window ───────── */
-  const cv = $('drum'), ctx = cv.getContext('2d');
-  const BANDS = ['#120e14', '#6e1322', '#2a2116', '#0f3d2d'];
-  let W = 0, H = 0, dpr = 1;
-  function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
-    W = Math.round(cv.clientWidth * dpr); H = Math.round(cv.clientHeight * dpr);
-    if (W && H) { cv.width = W; cv.height = H; }
-  }
-  const STEP = Math.PI / 7.2;   // angle between numbers on the drum: about 7 show through the window
-  let kick = 0;
-  function render(pos, speed) {
-    if (!W || !H) return;
-    ctx.clearRect(0, 0, W, H);
-    const cx = W / 2, cy = H / 2, fw = Math.min(W * .94, H * 1.2), fh = H * .94, x0 = cx - fw / 2, y0 = cy - fh / 2;
-    const R = fh * .5;   // drum radius: the window shows its front half
-    const rowH = 2 * R * Math.sin(STEP / 2);
-    // frame
-    const gold = ctx.createLinearGradient(x0, y0, x0 + fw, y0 + fh);
-    gold.addColorStop(0, '#fff2c6'); gold.addColorStop(.35, '#e6b65e'); gold.addColorStop(.65, '#a87526'); gold.addColorStop(1, '#f6d98f');
-    const rr = (x, y, w, h, r) => { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); };
-    ctx.fillStyle = gold; rr(x0, y0, fw, fh, fh * .06); ctx.fill();
-    const ix = x0 + fw * .035, iy = y0 + fh * .045, iw = fw * .93, ih = fh * .91;
-    ctx.save(); rr(ix, iy, iw, ih, fh * .04); ctx.clip();
-    ctx.fillStyle = '#07060a'; ctx.fillRect(ix, iy, iw, ih);
-    // rows: number k sits at angle (k - pos) * STEP from the front of the drum
-    const centre = Math.round(pos), blur = Math.min(1, speed / 60);
-    for (let k = centre - 6; k <= centre + 6; k++) {
-      const phi = (k - pos) * STEP;
-      if (Math.abs(phi) >= Math.PI / 2) continue;
-      const yTop = cy + R * Math.sin(phi - STEP / 2), yBot = cy + R * Math.sin(Math.min(Math.PI / 2, phi + STEP / 2));
-      const n = ((k % N) + N) % N + 1, band = Math.floor((n - 1) / 10), facing = Math.cos(phi);
-      ctx.fillStyle = BANDS[band % 4]; ctx.fillRect(ix, yTop, iw, yBot - yTop + 1);
-      ctx.fillStyle = 'rgba(233,197,120,.5)'; ctx.fillRect(ix, yTop, iw, Math.max(1, dpr));
-      // the number, squashed by the curve of the drum
-      ctx.save(); ctx.translate(cx, (yTop + yBot) / 2); ctx.scale(1, Math.max(.05, facing));
-      ctx.font = `700 ${rowH * .62}px Cinzel, Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.globalAlpha = .35 + .65 * facing * (1 - blur * .55);
-      const tg = ctx.createLinearGradient(0, -rowH / 2, 0, rowH / 2); tg.addColorStop(0, '#fff6dd'); tg.addColorStop(.5, '#e6c27a'); tg.addColorStop(1, '#b98d45');
-      ctx.fillStyle = tg; ctx.fillText(String(n), 0, rowH * .04);
-      ctx.font = `800 ${rowH * .13}px Manrope, Arial, sans-serif`; ctx.fillStyle = 'rgba(246,220,154,.55)'; ctx.textAlign = 'left';
-      ctx.fillText(`${band * 10 + 1}–${Math.min(N, band * 10 + 10)}`, ix - cx + iw * .04, 0);
-      ctx.restore(); ctx.globalAlpha = 1;
-    }
-    // cylinder shading: dark at the top and bottom, a soft shine across the middle
-    const sh = ctx.createLinearGradient(0, iy, 0, iy + ih);
-    sh.addColorStop(0, 'rgba(0,0,0,.92)'); sh.addColorStop(.28, 'rgba(0,0,0,.25)'); sh.addColorStop(.44, 'rgba(255,245,220,.05)');
-    sh.addColorStop(.56, 'rgba(255,245,220,.05)'); sh.addColorStop(.72, 'rgba(0,0,0,.25)'); sh.addColorStop(1, 'rgba(0,0,0,.92)');
-    ctx.fillStyle = sh; ctx.fillRect(ix, iy, iw, ih);
-    // the winning line: a glowing gold band where the number has to stop
-    ctx.strokeStyle = 'rgba(255,226,150,.9)'; ctx.lineWidth = Math.max(2, 3 * dpr); ctx.shadowColor = '#ffd877'; ctx.shadowBlur = 18 * dpr;
-    ctx.strokeRect(ix - 4, cy - rowH / 2, iw + 8, rowH); ctx.shadowBlur = 0;
-    ctx.restore();
-    // pointers left and right, kicked by every number that passes
-    const pw = fh * .07;
-    [[x0 + fw * .012, 1], [x0 + fw * .988, -1]].forEach(([px, dir]) => {
-      ctx.save(); ctx.translate(px, cy); ctx.rotate(dir * kick * Math.PI / 180);
-      const pg = ctx.createLinearGradient(0, -pw, 0, pw); pg.addColorStop(0, '#fff0c2'); pg.addColorStop(.5, '#d8a24b'); pg.addColorStop(1, '#8a5c1c');
-      ctx.fillStyle = pg; ctx.strokeStyle = '#6b4512'; ctx.lineWidth = 2 * dpr;
-      ctx.beginPath(); ctx.moveTo(-dir * pw * .2, -pw * .55); ctx.lineTo(dir * pw * 1.1, 0); ctx.lineTo(-dir * pw * .2, pw * .55); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#c3142e'; ctx.beginPath(); ctx.arc(dir * pw * .12, 0, pw * .17, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
+  $('songBtn').onclick = () => { if (song && !song.paused) stopSong(); else playSong(); };
+  function fanfare() {
+    if (!ac) return;
+    boom();
+    const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.5];
+    const at = [0, .14, .28, .42, .62, .76, .95];
+    notes.forEach((f, i) => {
+      const t = ac.currentTime + .15 + at[i], len = i === notes.length - 1 ? 1.6 : .28;
+      ['sawtooth', 'triangle'].forEach((type, j) => {
+        const o = ac.createOscillator(), g = ac.createGain(), lp = ac.createBiquadFilter();
+        o.type = type; o.frequency.value = f * (j ? 1 : 1.003); lp.type = 'lowpass'; lp.frequency.value = 3200;
+        g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(j ? .16 : .07, t + .03); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+        o.connect(lp).connect(g).connect(master); o.start(t); o.stop(t + len + .05);
+      });
     });
   }
 
+  /* ───────── the wheel (drawn once, then rotated) ───────── */
+  const cv = $('wheel'), ctx = cv.getContext('2d');
+  const COLS = ['#100d12', '#7c1526', '#f3dca0', '#0f3d2d'];
+  let face = null, size = 0, dpr = 1;
+  function drawFace() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    size = Math.round(cv.clientWidth * dpr);
+    if (!size) return;
+    cv.width = cv.height = size;
+    const R = size / 2 * .86;
+    face = document.createElement('canvas'); face.width = face.height = Math.ceil(R * 2 + 4);
+    const f = face.getContext('2d'), c = face.width / 2, step = Math.PI * 2 / N;
+    f.translate(c, c);
+    for (let k = 0; k < N; k++) {   // one slot per entry number, in wedges of 10 colours
+      const a0 = k * step - Math.PI / 2, a1 = a0 + step, col = COLS[Math.floor(k / 10) % 4];
+      f.beginPath(); f.moveTo(0, 0); f.arc(0, 0, R, a0, a1 + .0005); f.closePath(); f.fillStyle = col; f.fill();
+    }
+    f.strokeStyle = 'rgba(233,197,120,.35)'; f.lineWidth = Math.max(.5, R / 900);
+    for (let k = 0; k < N; k++) {   // thin line between every number, bold between wedges
+      const a = k * step - Math.PI / 2, inner = k % 10 === 0 ? R * .3 : R * .78;
+      f.lineWidth = k % 10 === 0 ? Math.max(1, R / 300) : Math.max(.5, R / 1100);
+      f.strokeStyle = k % 10 === 0 ? '#e9c578' : 'rgba(233,197,120,.35)';
+      f.beginPath(); f.moveTo(Math.cos(a) * inner, Math.sin(a) * inner); f.lineTo(Math.cos(a) * R, Math.sin(a) * R); f.stroke();
+    }
+    // every number around the rim, reading outwards
+    const fs = Math.max(6, R * step * .8);
+    f.font = `800 ${fs}px Manrope, Arial, sans-serif`; f.textAlign = 'right'; f.textBaseline = 'middle';
+    for (let k = 0; k < N; k++) {
+      const a = (k + .5) * step - Math.PI / 2, light = COLS[Math.floor(k / 10) % 4] === '#f3dca0';
+      f.save(); f.rotate(a); f.translate(R * .975, 0);
+      f.fillStyle = light ? '#3a2406' : '#f6dc9a'; f.fillText(String(k + 1), 0, 0); f.restore();
+    }
+    // wedge labels "1–10" further in
+    f.font = `800 ${R * .042}px Manrope, Arial, sans-serif`; f.textAlign = 'center'; f.textBaseline = 'middle';
+    for (let w = 0; w < Math.ceil(N / 10); w++) {
+      const lo = w * 10 + 1, hi = Math.min(N, lo + 9), a = ((lo - 1 + hi) / 2) * step - Math.PI / 2, light = COLS[w % 4] === '#f3dca0';
+      f.save(); f.rotate(a); f.translate(R * .58, 0);
+      f.fillStyle = light ? '#3a2406' : '#f6dc9a'; f.fillText(`${lo}–${hi}`, 0, 0); f.restore();
+    }
+    const sh = f.createRadialGradient(0, 0, R * .5, 0, 0, R); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.3)');
+    f.fillStyle = sh; f.beginPath(); f.arc(0, 0, R, 0, Math.PI * 2); f.fill();
+  }
+  const logo = new Image(); logo.src = '/assets/logo.png';
+  let flap = 0;
+  function render(angleDeg, lights) {
+    if (!face) return;
+    const c = size / 2, R = size / 2 * .86;
+    ctx.clearRect(0, 0, size, size);
+    // gold rim + bulbs
+    const g = ctx.createLinearGradient(0, 0, size, size);
+    g.addColorStop(0, '#fff2c6'); g.addColorStop(.35, '#e6b65e'); g.addColorStop(.65, '#a87526'); g.addColorStop(1, '#f6d98f');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c, c, R * 1.1, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1a0f06'; ctx.beginPath(); ctx.arc(c, c, R * 1.015, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 36; i++) {
+      const a = i / 36 * Math.PI * 2, on = (Math.floor(lights) + i) % 3 === 0;
+      ctx.fillStyle = on ? '#fff4cc' : '#7a5418';
+      ctx.shadowColor = on ? '#ffd877' : 'transparent'; ctx.shadowBlur = on ? R * .05 : 0;
+      ctx.beginPath(); ctx.arc(c + Math.cos(a) * R * 1.058, c + Math.sin(a) * R * 1.058, R * .016, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.shadowBlur = 0;
+    // the face
+    ctx.save(); ctx.translate(c, c); ctx.rotate(angleDeg * Math.PI / 180); ctx.drawImage(face, -face.width / 2, -face.height / 2); ctx.restore();
+    // shine + hub
+    const sh = ctx.createRadialGradient(c - R * .3, c - R * .45, 0, c, c, R);
+    sh.addColorStop(0, 'rgba(255,250,230,.18)'); sh.addColorStop(.6, 'rgba(255,250,230,0)');
+    ctx.fillStyle = sh; ctx.beginPath(); ctx.arc(c, c, R, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c, c, R * .22, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#0b0a0d'; ctx.beginPath(); ctx.arc(c, c, R * .185, 0, Math.PI * 2); ctx.fill();
+    if (logo.complete && logo.naturalWidth) ctx.drawImage(logo, c - R * .16, c - R * .16, R * .32, R * .32);
+    // pointer / flapper at the top
+    ctx.save(); ctx.translate(c, c - R * 1.1 + R * .02); ctx.rotate(-flap * Math.PI / 180);
+    const pw = R * .075, ph = R * .2;
+    const pg = ctx.createLinearGradient(0, -ph * .2, 0, ph); pg.addColorStop(0, '#fff0c2'); pg.addColorStop(.5, '#d8a24b'); pg.addColorStop(1, '#8a5c1c');
+    ctx.fillStyle = pg; ctx.strokeStyle = '#6b4512'; ctx.lineWidth = R * .008; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(-pw, -ph * .15); ctx.lineTo(pw, -ph * .15); ctx.lineTo(0, ph); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#c3142e'; ctx.strokeStyle = '#ffe3a3'; ctx.lineWidth = R * .008;
+    ctx.beginPath(); ctx.arc(0, ph * .12, pw * .45, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  /* ───────── the reel: the numbers under the pointer, big ───────── */
+  const reel = $('reel'), spans = [];
+  for (let i = 0; i < 7; i++) { const s = document.createElement('span'); s.className = 'gold'; reel.appendChild(s); spans.push(s); }
+  function slotAt(angleDeg) {   // the wheel point under the top pointer, as a position 0..N (slot k+1 covers [k, k+1))
+    const step = 360 / N;
+    return ((((-angleDeg) % 360) + 360) % 360) / step;
+  }
+  function drawReel(angleDeg) {
+    const p = slotAt(angleDeg), cur = Math.floor(p), frac = p - cur, w = spans[0].offsetWidth || 200;
+    for (let i = 0; i < 7; i++) {
+      const off = i - 3, n = ((cur + off) % N + N) % N + 1, x = (off - (frac - .5)) * -w;   // numbers slide the way the wheel turns
+      const s = spans[i], d = Math.abs(off - (frac - .5));
+      s.textContent = n;
+      s.style.transform = `translate(${x}px,-50%) scale(${Math.max(.45, 1 - d * .22)})`;
+      s.style.opacity = Math.max(.12, 1 - d * .32);
+    }
+  }
+
   /* ───────── motion ───────── */
-  let pos = Math.random() * N, mode = 'idle', spin = null, lastRow = null, onDone = null, lastTickAt = 0, drumNext = 0;
-  const easeOut = (p) => 1 - Math.pow(1 - p, 3);   // fast start, long slow finish
+  let angle = -((1 - .5) * 360 / N), mode = 'idle', spin = null, lastSlot = null, lights = 0, onDone = null, lastTickAt = 0, drumNext = 0;
+  function easeOut(p) { return 1 - Math.pow(1 - p, 3); }   // fast start, long slow finish
   function startSpin(number, done) {
-    let to = pos + TURNS * N;
-    to += ((((number - 1) - to) % N) + N) % N;    // land with the winning number centred
-    spin = { from: pos, to, start: performance.now() };
+    const want = -((number - .5) * 360 / N);
+    let to = angle + TURNS * 360;
+    to += (((want - to) % 360) + 360) % 360;
+    spin = { from: angle, to, start: performance.now() };
     mode = 'spin'; onDone = done; drumNext = 0;
+    $('reelLabel').textContent = 'Now passing the pointer';
   }
   let last = performance.now();
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min((now - last) / 1000, .05); last = now;
-    let speed = 0;
-    if (mode === 'idle') { speed = .7; pos += speed * dt; }
+    let vel = 0;
+    if (mode === 'idle') { vel = 4; angle += vel * dt; lights += dt * 1.2; }
     else if (mode === 'spin') {
-      const el = now - spin.start, p = Math.min(1, el / SPIN_MS), prev = pos;
-      pos = spin.from + (spin.to - spin.from) * easeOut(p);
-      speed = (pos - prev) / Math.max(dt, 1e-3);
+      const el = now - spin.start, p = Math.min(1, el / SPIN_MS), prev = angle;
+      angle = spin.from + (spin.to - spin.from) * easeOut(p);
+      vel = (angle - prev) / Math.max(dt, 1e-3);
+      lights += dt * (2 + vel / 60);
+      // drumroll for the last 9 seconds, faster and louder to the end
       const left = SPIN_MS - el;
-      if (left < 9000 && left > 0 && now >= drumNext) { const q = 1 - left / 9000; drumHit(.12 + q * .32); drumNext = now + (110 - q * 70); }
-      if (left < 7000) setStatus(left < 2500 ? 'Here it comes…' : 'Slowing down…');
-      if (p >= 1) { pos = spin.to; mode = 'landed'; speed = 0; setTimeout(() => { const cb = onDone; onDone = null; cb && cb(); }, 1100); }
+      if (left < 9000 && left > 0 && now >= drumNext) { const q = 1 - left / 9000; drumHit(.12 + q * .3); drumNext = now + (110 - q * 70); }
+      if (left < 6000) setStatus(left < 2500 ? 'Here it comes…' : 'Slowing down…');
+      if (p >= 1) { angle = spin.to; mode = 'landed'; vel = 0; setTimeout(() => { const cb = onDone; onDone = null; cb && cb(); }, 900); }
+    } else { lights += dt * 4; }
+    // flapper: kicks on every number that passes (sound limited so it stays crisp when fast)
+    const slot = Math.floor(slotAt(angle));
+    if (lastSlot !== null && slot !== lastSlot && mode === 'spin') {
+      flap = Math.min(28, 12 + vel / 30);
+      if (now - lastTickAt > 38) { tick(vel < 40); lastTickAt = now; }
     }
-    const row = Math.round(pos);
-    if (lastRow !== null && row !== lastRow && mode === 'spin') {
-      kick = Math.min(24, 10 + speed);
-      if (now - lastTickAt > 38) { tick(speed < 6); lastTickAt = now; }
-    }
-    lastRow = row;
-    kick *= Math.exp(-dt * (speed < 5 ? 8 : 20));
-    render(pos, speed);
+    lastSlot = slot;
+    flap *= Math.exp(-dt * (vel < 60 ? 9 : 22));
+    render(angle, lights);
+    drawReel(angle);
   }
 
   /* ───────── the drawing ───────── */
   const statusEl = $('status');
   function setStatus(t) { if (statusEl.textContent !== t) statusEl.textContent = t; }
   let seen = null, revealed = false, result = null;
-  function esc(s) { return String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])); }
   function showWinner(number, d) {
     $('wNum').textContent = '№ ' + number;
-    $('wSub').textContent = DEMO ? 'Rehearsal only. This is not the real drawing.' : 'Mazel tov to the holder of this number!';
+    const name = DEMO ? (qs.get('name') || '') : winnerName(number);   // only the host's screen knows the name (signed in to Admin)
+    $('wSub').textContent = DEMO && !name ? 'Rehearsal only. This is not the real drawing.' : name ? `Mazel tov, ${name}!` : 'Mazel tov to the holder of this number!';
+    $('wSub').classList.toggle('named', !!name);
+    announce(number, name);
     $('wVer').innerHTML = d && d.public_entropy ? `Drawn from all ${(d.eligible || []).length} entries · live random value: <b>${esc(d.public_entropy)}</b> · verify at /api/drawing` : '';
     $('winner').classList.add('on');
+    $('reelLabel').textContent = 'Winning number';
     setStatus(DEMO ? `Rehearsal landed on № ${number}.` : `The winning number is № ${number}!`);
-    boom(); setTimeout(playSong, 350);
+    fanfare();
     if (window.confetti) {
-      const end = performance.now() + 7000, colors = ['#f3dca6', '#c39a4e', '#fff6dd', '#7c1526'];
+      const end = performance.now() + 6000, colors = ['#f3dca6', '#c39a4e', '#fff6dd', '#7c1526'];
       (function burst() {
         confetti({ particleCount: 7, angle: 60, spread: 70, origin: { x: 0, y: .7 }, colors });
         confetti({ particleCount: 7, angle: 120, spread: 70, origin: { x: 1, y: .7 }, colors });
         if (performance.now() < end) requestAnimationFrame(burst);
       })();
-      confetti({ particleCount: 240, spread: 120, startVelocity: 55, origin: { y: .45 }, colors });
+      confetti({ particleCount: 220, spread: 120, startVelocity: 55, origin: { y: .45 }, colors });
     }
   }
+  function esc(s) { return String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])); }
   function run(number, d) {
     if (mode === 'spin') return;
     stopSong(); $('wSong').textContent = '';
     $('winner').classList.remove('on');
-    setStatus('The drum is spinning…');
+    setStatus('The wheel is spinning…');
     startSpin(number, () => showWinner(number, d));
   }
   function meta(d) {
     const m = $('meta');
-    if (!d) { m.textContent = `All ${N} entry numbers are on the drum.`; return; }
-    m.innerHTML = `All ${N} entry numbers are on the drum. Sealed drawing code (published ${esc(d.committed_at)} UTC):<br><code>${esc(d.commitment)}</code>`;
-  }
-  function action(label, fn) {
-    const b = document.createElement('button'); b.className = 'btn'; b.textContent = label; b.onclick = fn;
-    $('actions').replaceChildren(b);
+    if (!d) { m.textContent = 'Every one of the 360 entry numbers is on the wheel.'; return; }
+    m.innerHTML = `All ${N} entry numbers are on the wheel. Sealed drawing code (published ${esc(d.committed_at)} UTC):<br><code>${esc(d.commitment)}</code>`;
   }
   async function poll() {
     if (DEMO) return;
@@ -308,36 +379,53 @@ h1{margin:0;font:700 clamp(28px,3.6vw,56px)/1 var(--display);letter-spacing:.04e
       if (d && d.drawn_at && d.winners && d.winners.length) {
         result = { number: d.winners[0], d };
         if (seen === 'waiting' && !revealed) { revealed = true; run(result.number, d); }   // it happened while we were watching: spin
-        else if (seen === null) {
-          revealed = true; pos = result.number - 1; mode = 'landed';
-          setStatus(`The winning number is № ${result.number}.`);
-          action('Replay the spin', () => result && run(result.number, result.d));
-        }
+        else if (seen === null) { revealed = true; angle = -((result.number - .5) * 360 / N); mode = 'landed'; setStatus(`The winning number is № ${result.number}. Tap “Replay the spin” to watch it again.`); $('reelLabel').textContent = 'Winning number'; $('replayInline') || addReplay(); }
         seen = 'drawn';
       } else {
         seen = 'waiting';
-        if (mode === 'idle') setStatus(d ? 'The drawing code is sealed. The drum spins in a moment…' : 'The drawing will begin shortly…');
+        if (mode === 'idle') setStatus(d ? 'The drawing code is sealed. The wheel spins in a moment…' : 'The drawing will begin shortly…');
       }
     } catch (e) { /* keep trying */ }
     if (seen !== 'drawn') setTimeout(poll, 1500);
     if (HOST) hostPanel();
   }
+  function addReplay() {
+    const b = document.createElement('button'); b.className = 'btn'; b.id = 'replayInline'; b.textContent = 'Replay the spin';
+    b.onclick = () => result && run(result.number, result.d);
+    statusEl.after(b);
+  }
   $('replay').onclick = () => { $('winner').classList.remove('on'); setTimeout(() => (result ? run(result.number, result.d) : demoSpin()), 400); };
-  $('close').onclick = () => { $('winner').classList.remove('on'); };
+  $('close').onclick = () => $('winner').classList.remove('on');
 
   /* rehearsal: /live?demo=1 spins to a random number and never touches the real drawing */
-  function demoSpin() { result = null; run(1 + Math.floor(Math.random() * N), null); }
+  function demoSpin() { const n = 1 + Math.floor(Math.random() * N); result = null; run(n, null); }
 
   /* host panel: /live?host=1, signed in to Admin in the same browser */
   const hostEl = $('host');
   async function adminApi(path, body) {
     const r = await fetch(path, { method: body ? 'POST' : 'GET', credentials: 'same-origin', headers: { 'X-Requested-With': 'raffle-admin', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
     const d = await r.json().catch(() => ({}));
-    if (r.status === 401) throw new Error('signin');
+    if (r.status === 401) throw Object.assign(new Error('signin'), { signin: true });
     if (!r.ok) throw new Error(d.error || `Request failed (${r.status})`);
     return d;
   }
-  let hostBusy = false, hostState = '';
+  let hostBusy = false, hostState = '', winners = [];
+  function winnerName(n) { const e = winners.find(w => w.number === n); return e ? String(e.name || '').trim() : ''; }
+  /* the announcer: says the number (and the name, on the host screen), then the Yismach Moshe song starts */
+  function announce(number, name) {
+    const said = `The winner of the Golden Spin is number ${number}!` + (name ? ` Mazel tov, ${name}!` : '');
+    let started = false; const go = () => { if (!started) { started = true; playSong(); } };
+    try {
+      if (!window.speechSynthesis) throw new Error('no voice');
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(said); u.rate = .92; u.pitch = 1; u.volume = 1; u.lang = 'en-US';
+      const v = speechSynthesis.getVoices().find(x => /en[-_]US/i.test(x.lang) && /Google|Samantha|Aria|Jenny|Guy|Daniel|Alex/i.test(x.name)) || speechSynthesis.getVoices().find(x => /^en/i.test(x.lang));
+      if (v) u.voice = v;
+      u.onend = () => setTimeout(go, 300); u.onerror = go;
+      setTimeout(() => speechSynthesis.speak(u), 1400);   // after the fanfare
+      setTimeout(go, 1400 + said.length * 95 + 2500);     // the song starts even if the voice never finishes
+    } catch (e) { setTimeout(go, 1600); }
+  }
   async function hostPanel() {
     if (!HOST || hostBusy) return;
     let st;
@@ -346,6 +434,7 @@ h1{margin:0;font:700 clamp(28px,3.6vw,56px)/1 var(--display);letter-spacing:.04e
       if (hostState !== 'signin') { hostState = 'signin'; hostEl.className = 'host on'; hostEl.innerHTML = `<h3>Host controls</h3><p>Sign in to <a href="/admin" target="_blank" rel="noopener">Admin</a> in this browser, then reload this page.</p>`; }
       return;
     }
+    if (st.drawing && st.drawing.winner_entries) winners = st.drawing.winner_entries;
     const dr = st.drawing, key = !dr ? 'commit' : dr.drawn_at ? 'done' : st.sales_open ? 'open' : 'draw';
     if (key === hostState) return;
     hostState = key; hostEl.className = 'host on';
@@ -358,16 +447,17 @@ h1{margin:0;font:700 clamp(28px,3.6vw,56px)/1 var(--display);letter-spacing:.04e
     } else if (key === 'open') {
       hostEl.innerHTML = `<h3>Host controls</h3><p>Entries are still open. Close sales in Admin first (it closes by itself when all 360 are sold).</p>`;
     } else if (key === 'draw') {
-      hostEl.innerHTML = `<h3>Host controls · step 2 of 2</h3><p>Roll the dice on camera (any result works), type it, then press <b>SPIN</b>. The drawing runs once and the drum lands on the winner for everyone watching.</p>
-        <div class="row"><input id="hDice" placeholder="e.g. 4 2 6" autocomplete="off"><button class="btn" id="hDraw">Spin!</button></div>`;
+      hostEl.innerHTML = `<h3>Host controls · step 2 of 2</h3><p>Roll 3 dice on camera, type the result, then press <b>SPIN</b>. The drawing runs once and the wheel lands on the winner for everyone watching.</p>
+        <div class="row"><input id="hDice" placeholder="e.g. 4 2 6" autocomplete="off" inputmode="numeric"><button class="btn" id="hDraw">Spin!</button></div>`;
       $('hDraw').onclick = async () => {
         const v = $('hDice').value.trim();
         if (!v) { alert('Type the dice result first.'); return; }
-        if (!confirm(`Run the drawing with “${v}”? It can only be done once.`)) return;
+        if (!confirm(`Run the drawing with the dice “${v}”? It can only be done once.`)) return;
         hostBusy = true; $('hDraw').disabled = true;
         try {
           const r = await adminApi('/api/admin/drawing/draw', { public_entropy: `Dice rolled live: ${v}` });
           const d = (await (await fetch('/api/drawing', { cache: 'no-store' })).json()).drawing;
+          try { winners = (await adminApi('/api/admin/drawing')).drawing.winner_entries || []; } catch (e) { /* name stays off screen */ }
           result = { number: r.winners[0], d }; revealed = true; seen = 'drawn';
           hostEl.className = 'host'; run(result.number, d);
         } catch (e) { alert(e.message); $('hDraw').disabled = false; }
@@ -382,17 +472,22 @@ h1{margin:0;font:700 clamp(28px,3.6vw,56px)/1 var(--display);letter-spacing:.04e
   /* ───────── start ───────── */
   fetch('/api/campaign', { cache: 'no-store' }).then(r => r.json()).then(c => {
     const cp = c.campaign || c;
-    if (cp.music_source === 'upload' && cp.music_url) { songUrl = cp.music_url; songTitle = cp.music_title || ''; song = new Audio(songUrl); song.preload = 'auto'; }
+    if (cp.music_source === 'upload' && cp.music_url) { songTitle = cp.music_title || ''; song = new Audio(cp.music_url); song.preload = 'auto'; }
   }).catch(() => {});
-  fetch('/api/status', { cache: 'no-store' }).then(r => r.json()).then(s => { if (s.max_tickets) N = s.max_tickets; }).catch(() => {});
-  new ResizeObserver(resize).observe(cv); resize();
+  fetch('/api/status', { cache: 'no-store' }).then(r => r.json()).then(s => { if (s.max_tickets && s.max_tickets !== N) { N = s.max_tickets; drawFace(); } }).catch(() => {});
+  new ResizeObserver(() => drawFace()).observe(cv);
+  drawFace();
   requestAnimationFrame(frame);
   $('startBtn').onclick = () => {
     audio(); if (ac && ac.state === 'suspended') ac.resume();
     if (song) { song.muted = true; song.play().then(() => { song.pause(); song.muted = false; song.currentTime = 0; }).catch(() => { song.muted = false; }); }   // unlocks the song for later (phones)
     $('start').hidden = true;
-    if (DEMO) { $('rehearsal').classList.add('on'); setStatus('Rehearsal mode. Press the button to practise the spin.'); meta(null); action('Practice spin', demoSpin); }
+    if (DEMO) { document.body.classList.add('demo'); $('rehearsal').classList.add('on'); setStatus('Rehearsal mode. Press the button to practise the spin.'); meta(null); addDemoButton(); }
   };
+  function addDemoButton() {
+    const b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Practice spin';
+    b.onclick = demoSpin; statusEl.after(b);
+  }
   poll();
 })();
 </script>
