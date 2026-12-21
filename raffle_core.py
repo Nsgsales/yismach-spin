@@ -403,6 +403,12 @@ def init_db(path):
             camp.update(promo_get=5)  # changed 12-21 mid-hour: buy 1 get 5 free (6 for the price of 1), same end time and 30-free limit
             c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
             c.execute("INSERT INTO settings(key,value) VALUES('promo6_20261221','1')")
+        if PROMO5 and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='promo7_20261221'").fetchone():
+            row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
+            camp = json.loads(row[0]) if row else {}
+            camp.update(promo_free_cap=0)  # approved 12-21 10:2x: no limit on free entries for the rest of the hour (until numbers run out)
+            c.execute("UPDATE settings SET value=? WHERE key='campaign'", (json.dumps(camp),))
+            c.execute("INSERT INTO settings(key,value) VALUES('promo7_20261221','1')")
         if GUARD_OFF and has_entries and not c.execute("SELECT 1 FROM settings WHERE key='guard_off_20261217'").fetchone():
             row = c.execute("SELECT value FROM settings WHERE key='campaign'").fetchone()
             camp = json.loads(row[0]) if row else {}
@@ -1032,6 +1038,35 @@ def bonus_owed(c, campaign, email):
     owed = max(promo_paid(c, campaign, email) // promo_buy(campaign) * promo_get(campaign) - given, 0)
     left = promo_free_left(c, campaign)
     return owed if left is None else min(owed, left)
+
+
+MAKEUP_20261221 = (77, 233)  # paid during buy 1 get 5 after the 30 free ran out; approved 12-21
+
+
+def makeup_bonus(c, campaign, who, per=5, key='makeup_20261221'):
+    """One time: give the buyer of each paid number `per` free bonus entries they missed. Returns the new entry ids."""
+    if not who or c.execute('SELECT 1 FROM settings WHERE key=?', (key,)).fetchone():
+        return []
+    ids = []
+    for number in who:
+        src = c.execute("SELECT * FROM entries WHERE number=? AND status='paid' ORDER BY id DESC LIMIT 1", (number,)).fetchone()
+        if not src:
+            continue
+        taken = active_numbers(c)
+        available = [n for n in range(1, get_max_tickets(c) + 1) if n not in taken]
+        for k in range(min(per, len(available))):
+            n = secrets.choice(available); available.remove(n)
+            cur = c.execute('''INSERT INTO entries(number,name,email,phone,request_id,amount_cents,status,method,consent_at,
+                                 consent_text,rules_version,campaign_number,marketing_opt_in,payment_mode,package,notes)
+                               VALUES(?,?,?,?,?,0,'free','free',?,?,?,?,?,?,?,?)''',
+                            (n, src['name'], src['email'], src['phone'], f"{src['request_id']}-makeup{k + 1}", now_iso(),
+                             'Free bonus entry: buy 1, get 5 free promotion. Eligibility and Official Rules accepted.',
+                             campaign.get('rules_version'), campaign.get('campaign_number'), src['marketing_opt_in'], src['payment_mode'],
+                             BONUS_PACKAGE, 'Buy 1, get 5 free'))
+            ids.append(cur.lastrowid)
+            log(c, 'system', 'bonus_entry_awarded', entry_id=cur.lastrowid, number=n, email=src['email'])
+    c.execute('INSERT INTO settings(key,value) VALUES(?,?)', (key, '1'))
+    return ids
 
 
 def purchase_group(c, entry):
